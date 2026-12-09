@@ -20,7 +20,7 @@ def main() -> None:
     args = parser.parse_args()
 
     snap = loadSnapshot(args.patch)
-    print(f"Patch {snap.patchId} (fetched {snap.fetchedAt} from {snap.source})")
+    print(f"Patch {snap.patchId}, game build {snap.clientVersion} (fetched {snap.fetchedAt} from {snap.source})")
     print(f"Heroes: {len(snap.heroes)}   Items: {len(snap.items)}\n")
 
     print("Hero fields (field: how many heroes have it)")

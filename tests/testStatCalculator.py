@@ -1,0 +1,82 @@
+"""Tests for the stat calculator, against the real 2026-12-09 snapshot (build 6899).
+
+Expected values are worked out by hand from extracted numbers:
+Haze max_health 695, +35 health per level-up, Extra Health +210.
+"""
+
+import pytest
+
+from soulforge.models import parseGameData
+from soulforge.snapshot import DATA_DIR, loadSnapshot
+from soulforge.statCalculator import STAT_LINKS, calculateStats
+
+PATCH = "2026-12-09"
+pytestmark = pytest.mark.skipif(
+    not (DATA_DIR / PATCH / "snapshot.json").exists(), reason=f"snapshot {PATCH} not downloaded"
+)
+
+
+@pytest.fixture(scope="module")
+def gameData():
+    return parseGameData(loadSnapshot(PATCH))
+
+
+def testLevelOneNoItemsIsJustStartingStats(gameData):
+    sheet = calculateStats(gameData, "Haze", level=1)
+    line = sheet.stats["EMaxHealth"]
+    assert line.total == 695
+    assert line.label == "extracted"
+    assert sheet.skipped == []
+
+
+def testLevelUpsAddHealth(gameData):
+    # Level 10 = 9 standard level-ups in the data, 35 health each.
+    assert calculateStats(gameData, "Haze", level=10).get("EMaxHealth") == 695 + 35 * 9
+
+
+def testItemAddsHealthWithTrace(gameData):
+    sheet = calculateStats(gameData, "Haze", level=10, itemNames=["Extra Health"])
+    line = sheet.stats["EMaxHealth"]
+    assert line.total == 695 + 315 + 210
+    assert line.label == "estimated"  # needed our STAT_LINKS rule and a sum
+    assert [c.value for c in line.contributions] == [695, 315, 210]
+    assert "Extra Health" in line.contributions[-1].source
+    assert all(c.label == "extracted" for c in line.contributions)
+
+
+def testConditionalBonusesAreSkippedNotApplied(gameData):
+    sheet = calculateStats(gameData, "Haze", itemNames=["Monster Rounds"])
+    skippedNames = {s.property for s in sheet.skipped}
+    assert "NonPlayerBonusWeaponPower" in skippedNames
+    assert "MODIFIER_VALUE_WEAPON_DAMAGE_TO_NPC_INCREASE" not in sheet.stats
+
+
+def testUnlinkedModifierKeepsItsOwnName(gameData):
+    sheet = calculateStats(gameData, "Haze", itemNames=["Extended Magazine"])
+    line = sheet.stats["MODIFIER_VALUE_AMMO_CLIP_SIZE_PERCENT"]
+    assert line.total == 30
+    assert line.label == "extracted"
+
+
+def testSameInputsGiveSameOutput(gameData):
+    build = dict(heroName="Haze", level=20, itemNames=["Extra Health", "Extended Magazine"])
+    assert calculateStats(gameData, **build) == calculateStats(gameData, **build)
+
+
+def testEveryLinkedStatExistsOnHeroes(gameData):
+    # Guards STAT_LINKS against typos: each target must be a real starting stat
+    # name, or ETechPower, which heroes have but don't list as a starting stat.
+    names = {s.displayStatName for h in gameData.heroes.values() for s in h.startingStats.values()}
+    assert set(STAT_LINKS.values()) <= names | {"ETechPower"}
+
+
+def testExplainMentionsEverySource(gameData):
+    text = calculateStats(gameData, "Haze", level=10, itemNames=["Extra Health"]).explain(["EMaxHealth"])
+    assert "EMaxHealth = 1220  [estimated]" in text
+    assert "starting_stats.max_health" in text
+    assert "Extra Health - BonusHealth" in text
+
+
+def testUnknownItemRaises(gameData):
+    with pytest.raises(KeyError):
+        calculateStats(gameData, "Haze", itemNames=["Not An Item"])
