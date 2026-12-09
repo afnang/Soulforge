@@ -1,0 +1,177 @@
+"""Turns game data and stat sheets into simple JSON for the web page.
+
+These are plain functions (no web server in here), so they are easy to test.
+The page never calculates anything itself: it asks for a stat sheet and
+shows what comes back. All rules stay in Python.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from soulforge.models import GameData, Hero, ShopItem
+from soulforge.statCalculator import StatLine, StatSheet, calculateStats
+
+# How stats are grouped and named on the page. Presentation only: it changes
+# no numbers. A "%" unit is shown where the game's own item text uses "%".
+STAT_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
+    ("Vitality", "vitality", [
+        ("EMaxHealth", "Max health", ""),
+        ("EBaseHealthRegen", "Health regen", "/s"),
+        ("EOOCHealthRegen", "Out-of-combat regen", "/s"),
+        ("MODIFIER_VALUE_BULLET_ARMOR_DAMAGE_RESIST", "Bullet resist", "%"),
+        ("MODIFIER_VALUE_TECH_RESIST", "Spirit resist", "%"),
+        ("MODIFIER_VALUE_MELEE_RESIST", "Melee resist", "%"),
+        ("MODIFIER_VALUE_STATUS_RESISTANCE", "Debuff resist", "%"),
+    ]),
+    ("Weapon", "weapon", [
+        ("MODIFIER_VALUE_WEAPON_DAMAGE_INCREASE", "Weapon damage", "%"),
+        ("MODIFIER_VALUE_FIRE_RATE", "Fire rate", "%"),
+        ("MODIFIER_VALUE_AMMO_CLIP_SIZE_PERCENT", "Ammo", "%"),
+        ("MODIFIER_VALUE_BONUS_BULLET_SPEED_PERCENT", "Bullet speed", "%"),
+        ("MODIFIER_VALUE_BULLET_LIFESTEAL", "Bullet lifesteal", "%"),
+        ("MODIFIER_VALUE_BASE_BULLET_DAMAGE_FROM_LEVEL", "Bullet damage from levels", ""),
+        ("ELightMeleeDamage", "Light melee", ""),
+        ("EHeavyMeleeDamage", "Heavy melee", ""),
+        ("MODIFIER_VALUE_MELEE_DAMAGE_INCREASE", "Melee damage", "%"),
+    ]),
+    ("Spirit", "spirit", [
+        ("ETechPower", "Spirit power", ""),
+        ("MODIFIER_VALUE_COOLDOWN_REDUCTION_PERCENTAGE", "Cooldown reduction", "%"),
+        ("MODIFIER_VALUE_TECH_RANGE_PERCENT", "Ability range", "%"),
+        ("MODIFIER_VALUE_BONUS_ABILITY_DURATION_PERCENTAGE", "Ability duration", "%"),
+        ("MODIFIER_VALUE_TECH_LIFESTEAL", "Spirit lifesteal", "%"),
+    ]),
+    ("Movement", "neutral", [
+        ("EMaxMoveSpeed", "Move speed", " m/s"),
+        ("ESprintSpeed", "Sprint speed", " m/s"),
+        ("EStamina", "Stamina", ""),
+    ]),
+]
+
+HEADLINE_STATS = ["EMaxHealth", "ETechPower", "MODIFIER_VALUE_WEAPON_DAMAGE_INCREASE", "EMaxMoveSpeed"]
+
+STAT_NAMES = {key: (name, unit) for _, _, rows in STAT_GROUPS for key, name, unit in rows}
+
+
+def friendlyStatName(key: str) -> str:
+    """Readable fallback name: "MODIFIER_VALUE_HEAL_AMP_CAST_PERCENT" -> "Heal amp cast percent"."""
+    if key in STAT_NAMES:
+        return STAT_NAMES[key][0]
+    text = key.removeprefix("MODIFIER_VALUE_")
+    if text.startswith("E") and text[1:2].isupper() and "_" not in text:
+        text = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text[1:])  # EMoveAcceleration -> Move Acceleration
+    text = text.replace("_", " ").lower()
+    return text[:1].upper() + text[1:]
+
+
+def _image(images: dict[str, Any], *keys: str) -> str | None:
+    for key in keys:
+        if images.get(key):
+            return images[key]
+    return None
+
+
+def heroSummary(hero: Hero) -> dict[str, Any]:
+    color = hero.colors.get("style_hex") or "#c6a269"
+    return {
+        "name": hero.name,
+        "color": color,
+        "image": _image(hero.images, "icon_image_small_webp", "icon_image_small"),
+        "card": _image(hero.images, "icon_hero_card_webp", "icon_hero_card"),
+        "role": (hero.heroType or "").capitalize(),
+        "tags": [tag for tag in hero.tags if isinstance(tag, str)],
+        "maxLevel": hero.maxLevel,
+    }
+
+
+def itemSummary(item: ShopItem) -> dict[str, Any]:
+    bonuses = []
+    for propName, prop in item.statBonuses().items():
+        bonuses.append({
+            "label": prop.label or friendlyStatName(prop.providedPropertyType or propName),
+            "value": prop.number,
+            "postfix": prop.postfix or "",
+            "kind": prop.bonusKind,
+            "note": prop.conditional,
+        })
+    return {
+        "name": item.name,
+        "slot": item.itemSlotType,
+        "tier": item.itemTier,
+        "cost": item.cost,
+        "image": item.shopImageWebp or item.shopImage or item.imageWebp or item.image,
+        "isActive": item.isActiveItem,
+        "bonuses": bonuses,
+    }
+
+
+def buildCatalog(gameData: GameData) -> dict[str, Any]:
+    heroes = sorted(gameData.heroes.values(), key=lambda h: h.name)
+    items = sorted(gameData.shopItems.values(), key=lambda i: (i.itemSlotType, i.itemTier, i.cost, i.name))
+    return {
+        "patchId": gameData.patchId,
+        "clientVersion": gameData.clientVersion,
+        "heroes": [heroSummary(h) for h in heroes],
+        "items": [itemSummary(i) for i in items],
+    }
+
+
+def _statRow(line: StatLine) -> dict[str, Any]:
+    name = friendlyStatName(line.stat)
+    unit = STAT_NAMES.get(line.stat, ("", ""))[1]
+    return {
+        "key": line.stat,
+        "name": name,
+        "unit": unit,
+        "total": round(line.total, 4),
+        "label": line.label,
+        "contributions": [
+            {"value": round(c.value, 4), "source": c.source, "modifier": c.modifier, "label": c.label}
+            for c in line.contributions
+        ],
+    }
+
+
+def _emptyRow(key: str) -> dict[str, Any]:
+    """A stat nothing contributes to yet. It has no label: there is no number to label."""
+    return {
+        "key": key,
+        "name": friendlyStatName(key),
+        "unit": STAT_NAMES.get(key, ("", ""))[1],
+        "total": 0,
+        "label": None,
+        "contributions": [],
+    }
+
+
+def buildStatSheet(gameData: GameData, heroName: str, level: int, itemNames: list[str]) -> dict[str, Any]:
+    sheet: StatSheet = calculateStats(gameData, heroName, level, itemNames)
+    hero = gameData.hero(heroName)
+    shown: set[str] = set()
+    groups = []
+    for title, theme, rows in STAT_GROUPS:
+        groupRows = [_statRow(sheet.stats[key]) for key, _, _ in rows if key in sheet.stats]
+        shown.update(row["key"] for row in groupRows)
+        if groupRows:
+            groups.append({"title": title, "theme": theme, "rows": groupRows})
+    others = [
+        _statRow(line)
+        for key, line in sorted(sheet.stats.items(), key=lambda kv: friendlyStatName(kv[0]))
+        if key not in shown and line.total != 0
+    ]
+    return {
+        "hero": sheet.hero,
+        "level": sheet.level,
+        "soulsForLevel": hero.levelInfo[str(level)].requiredGold,
+        "items": sheet.items,
+        "totalCost": sum(gameData.shopItem(name).cost for name in sheet.items),
+        "headline": [
+            _statRow(sheet.stats[key]) if key in sheet.stats else _emptyRow(key) for key in HEADLINE_STATS
+        ],
+        "groups": groups,
+        "others": others,
+        "skipped": [s.model_dump() for s in sheet.skipped],
+        "notModelled": sheet.notModelled,
+    }
