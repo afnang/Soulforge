@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Soulforge · Deadlock build lab</title>
+  <meta name="description" content="Plan Deadlock builds and see exactly where every stat comes from.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Forum&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 30 16 16 30 2 16Z' fill='%23c6a269'/%3E%3Cpath d='M16 9 23 16 16 23 9 16Z' fill='%231a1a1a'/%3E%3C/svg%3E">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topBar">
+    <a class="brand" href="./" aria-label="Soulforge home">
+      <svg class="brandMark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 2 30 16 16 30 2 16Z" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M16 9 23 16 16 23 9 16Z" fill="currentColor"/>
+      </svg>
+      <span class="brandName">Soulforge</span>
+      <span class="brandSub">Deadlock build lab</span>
+    </a>
+    <p class="patchChip" id="patchChip">Loading game data…</p>
+  </header>
+
+  <main class="layout" id="app" aria-busy="true">
+    <!-- 1. Hero -->
+    <section class="panel heroPanel" aria-labelledby="heroTitle">
+      <header class="panelHead">
+        <h2 id="heroTitle" class="panelTitle"><span class="step">1</span>Hero</h2>
+        <label class="search">
+          <span class="visuallyHidden">Search heroes</span>
+          <input id="heroSearch" type="search" placeholder="Search" autocomplete="off">
+        </label>
+      </header>
+
+      <div class="heroGrid" id="heroGrid" role="radiogroup" aria-label="Choose a hero"></div>
+
+      <article class="heroCard" id="heroCard">
+        <div class="heroCardArt" id="heroCardArt" aria-hidden="true"></div>
+        <div class="heroCardBody">
+          <p class="heroRole" id="heroRole"></p>
+          <h3 class="heroName" id="heroName">Choose a hero</h3>
+          <ul class="tagList" id="heroTags"></ul>
+        </div>
+      </article>
+
+      <div class="levelControl">
+        <div class="levelHead">
+          <label for="levelInput" class="fieldLabel">Level</label>
+          <output id="levelValue" class="levelValue" for="levelInput">1</output>
+        </div>
+        <input id="levelInput" type="range" min="1" max="36" value="1" step="1">
+        <p class="hint" id="soulsHint">&nbsp;</p>
+      </div>
+    </section>
+
+    <!-- 2. Shop -->
+    <section class="panel shopPanel" aria-labelledby="shopTitle">
+      <header class="panelHead">
+        <h2 id="shopTitle" class="panelTitle"><span class="step">2</span>Items</h2>
+        <div class="tabs" role="tablist" aria-label="Item category">
+          <button class="tab" role="tab" data-slot="weapon" aria-selected="true">Weapon</button>
+          <button class="tab" role="tab" data-slot="vitality" aria-selected="false">Vitality</button>
+          <button class="tab" role="tab" data-slot="spirit" aria-selected="false">Spirit</button>
+        </div>
+      </header>
+
+      <div class="buildTray" aria-live="polite">
+        <div class="buildTrayHead">
+          <span class="fieldLabel">Your build</span>
+          <span class="buildCost" id="buildCost">0 souls</span>
+          <button class="textButton" id="clearBuild" type="button" hidden>Clear</button>
+        </div>
+        <ul class="buildList" id="buildList"></ul>
+        <p class="emptyNote" id="buildEmpty">Click items below to add them.</p>
+      </div>
+
+      <div class="tierList" id="tierList" role="tabpanel"></div>
+
+      <aside class="inspector" id="inspector" aria-live="polite">
+        <p class="hint">Point at an item to see what it gives.</p>
+      </aside>
+    </section>
+
+    <!-- 3. Stats -->
+    <section class="panel statsPanel" aria-labelledby="statsTitle">
+      <header class="panelHead">
+        <h2 id="statsTitle" class="panelTitle"><span class="step">3</span>Stats</h2>
+        <div class="legend" aria-label="What the tags mean">
+          <span class="badge extracted" title="Taken straight from the game's data">extracted</span>
+          <span class="badge estimated" title="Soulforge combined numbers to get this; not yet checked in-game">estimated</span>
+        </div>
+      </header>
+
+      <div class="headline" id="headline"></div>
+      <div id="statGroups"></div>
+
+      <details class="otherStats" id="otherStatsBox" hidden>
+        <summary>All other stats</summary>
+        <div id="otherStats"></div>
+      </details>
+
+      <section class="skipped" id="skippedBox" hidden>
+        <h3 class="subTitle">Not counted</h3>
+        <p class="hint">These bonuses only work some of the time, so they aren't added above.</p>
+        <ul id="skippedList"></ul>
+      </section>
+
+      <details class="notes">
+        <summary>What isn't modelled yet</summary>
+        <ul id="notModelled"></ul>
+      </details>
+    </section>
+  </main>
+
+  <p class="errorBanner" id="errorBanner" role="alert" hidden></p>
+
+  <footer class="footer">
+    <p>Numbers come from the game's own data via <a href="https://deadlock-api.com" target="_blank" rel="noopener">deadlock-api.com</a>. Click any stat to see where it comes from.</p>
+    <p>Deadlock and its art belong to Valve. Soulforge is a fan project and isn't connected to Valve.</p>
+  </footer>
+</body>
+</html>

@@ -93,7 +93,35 @@ after `--patch`; it's just a name for this copy of the data.
 
 You need an internet connection for this step, and it takes about a minute.
 
-### 2. Look at a hero's stats
+### 2. Open the Soulforge web page
+
+This is the easiest way to use Soulforge.
+
+```powershell
+.venv\Scripts\python scripts\runWebApp.py
+```
+
+Your web browser opens Soulforge by itself. If it doesn't, go to
+**http://127.0.0.1:8000**. The page only runs on your own computer, so nobody
+else can see it.
+
+On the page:
+
+1. **Pick a hero** from the faces on the left, and drag the **Level** slider.
+2. **Click items** in the middle to add them to your build. Click again to
+   remove one. The tabs switch between Weapon, Vitality and Spirit items.
+   Point at an item to see what it gives.
+3. **Read your stats** on the right. Click any stat to see exactly where its
+   number comes from.
+
+Your build is saved in the web address, so you can bookmark it or send it to
+a friend who also runs Soulforge.
+
+When you're finished, go back to PowerShell and press **Ctrl + C** to stop it.
+
+### 3. Look at a hero's stats without the web page
+
+You can also get the same numbers as plain text:
 
 ```powershell
 .venv\Scripts\python scripts\showStats.py --patch 2026-12-09 --hero Haze --level 10 --items "Extra Health,Monster Rounds"
@@ -135,7 +163,7 @@ Stat names use the game's own internal names. A few common ones:
 | EStamina | Stamina (dashes) |
 | EOOCHealthRegen | Health regen while out of combat |
 
-### 3. See what's in a downloaded copy of the data (optional)
+### 4. See what's in a downloaded copy of the data (optional)
 
 ```powershell
 .venv\Scripts\python scripts\inspectSnapshot.py --patch 2026-12-09
@@ -169,6 +197,11 @@ To keep things honest, Soulforge leaves these out for now instead of guessing:
   numbers" first.
 - **"No hero named ..." or "No shop item named ..."**: check the spelling
   and capital letters. Names must match the game exactly.
+- **"port 8000 is busy"**: something else is using that address. Add
+  `--port 8001` to the end of the web page command, and go to
+  **http://127.0.0.1:8001** instead.
+- **The web page has no pictures**: the pictures load from the internet, so
+  check your connection. The numbers still work without them.
 
 ---
 
@@ -180,8 +213,8 @@ Run the automatic checks with:
 .venv\Scripts\python -m pytest
 ```
 
-The engine code is in the `soulforge` folder, the commands you run are in
-`scripts`, and the checks are in `tests`.
+The engine code is in the `soulforge` folder, the web page is in `web`, the
+commands you run are in `scripts`, and the checks are in `tests`.
 
 ---
 
