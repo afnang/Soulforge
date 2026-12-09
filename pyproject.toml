@@ -1,6 +1,6 @@
 [project]
 name = "soulforge"
-version = "0.1.0"
+version = "0.1.1"
 description = "Deadlock theorycrafting and combat simulation platform"
 requires-python = ">=3.11"
 dependencies = ["pydantic>=2.6"]

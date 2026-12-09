@@ -1,6 +1,189 @@
 # Soulforge
 
-A theorycrafting and combat simulation platform for Deadlock: hero builds, item
-comparison, combat simulation, build optimisation and counter-build analysis.
+Soulforge is a free helper for planning builds in the game **Deadlock**.
 
+You pick a hero, a level, and some items. Soulforge tells you the hero's
+stats (health, spirit power, speed and so on), and **shows you exactly
+where every number came from**, so you never have to take it on trust.
 
+> **Where it's at:** early days. Right now it can look up heroes and items
+> and add up their stats. Fights, damage numbers and "best build" suggestions
+> are planned but not built yet.
+
+---
+
+## What you can do with it today
+
+- See any hero's starting stats.
+- See how those stats grow as the hero levels up.
+- Add items and see what they change.
+- See which item bonuses were left out because they only work some of the
+  time (for example, "only against NPCs").
+
+---
+
+## Where the numbers come from
+
+All hero and item numbers are copied automatically from the game's own data,
+using the free community website [deadlock-api.com](https://deadlock-api.com).
+Nobody types them in by hand, so there's nothing made up.
+
+Each stat Soulforge shows has one of two tags:
+
+| Tag | What it means |
+|---|---|
+| **extracted** | Taken straight from the game's data. |
+| **estimated** | Soulforge had to combine numbers to get this, for example by adding your base health to an item's bonus health. It's very likely right, but it hasn't been checked against the game yet. |
+
+Each time the game updates, you can download a fresh copy of the numbers.
+Old copies are kept, so you can compare before and after an update.
+
+---
+
+## Setting it up (one time only)
+
+You need a Windows PC and about 10 minutes. The steps below are typed into
+**PowerShell**, a window where you type commands. To open it, press the
+Windows key, type `PowerShell`, and press Enter.
+
+**1. Install Python.** Python is the free program Soulforge runs on.
+Download it from [python.org/downloads](https://www.python.org/downloads/)
+and run the installer. On the first screen, **tick the box that says
+"Add python.exe to PATH"**, then click *Install Now*.
+
+**2. Download Soulforge.** On the
+[Soulforge GitHub page](https://github.com/afnang/Soulforge), click the green
+**Code** button, then **Download ZIP**. Unzip it somewhere easy to find, such
+as your Desktop.
+
+**3. Go to the Soulforge folder in PowerShell.** Type `cd ` (with a space
+after it), drag the Soulforge folder into the PowerShell window, and press
+Enter.
+
+**4. Set up a private space for Soulforge.** This keeps it separate from
+everything else on your computer. Copy and paste these two lines one at a
+time, pressing Enter after each:
+
+```powershell
+python -m venv .venv
+```
+
+```powershell
+.venv\Scripts\python -m pip install -e ".[dev]"
+```
+
+You'll see some text scroll past. When it stops and you can type again,
+you're done with setup.
+
+---
+
+## Using it
+
+Every time you open a new PowerShell window, do step 3 above first so
+you're in the Soulforge folder.
+
+### 1. Download the latest game numbers
+
+Do this once, then again whenever Deadlock gets an update. Put today's date
+after `--patch`; it's just a name for this copy of the data.
+
+```powershell
+.venv\Scripts\python scripts\fetchData.py --patch 2026-12-09
+```
+
+You need an internet connection for this step, and it takes about a minute.
+
+### 2. Look at a hero's stats
+
+```powershell
+.venv\Scripts\python scripts\showStats.py --patch 2026-12-09 --hero Haze --level 10 --items "Extra Health,Monster Rounds"
+```
+
+Change the parts to whatever you like:
+
+- `--patch` is the date you used when you downloaded the numbers.
+- `--hero` is the hero's name. If it has a space, put it in quotes, like `--hero "Lady Geist"`.
+- `--level` is the hero's level, from 1 up to 36.
+- `--items` is a list of item names, separated by commas, inside quotes. Leave it out for no items.
+- `--stats` is optional. Add it to show only some stats, for example `--stats EMaxHealth,ETechPower`.
+
+You'll see something like this:
+
+```
+EMaxHealth = 1220  [estimated]
+    +695  extracted  Haze starting_stats.max_health
+    +315  extracted  level-ups: 35 x 9
+    +210  extracted  Extra Health - BonusHealth
+
+Skipped item bonuses (not always-on):
+    Monster Rounds - NonPlayerBonusWeaponPower +25: against NPCs
+```
+
+In plain words: Haze starts with **695** health, gains **35** for each of
+the **9** level-ups a hero gets by level 10, and Extra Health adds **210**, for
+**1220** in total. Monster Rounds' bonus was left out because it only counts
+against NPCs.
+
+Stat names use the game's own internal names. A few common ones:
+
+| Name in Soulforge | What it is |
+|---|---|
+| EMaxHealth | Max health |
+| ETechPower | Spirit power |
+| EMaxMoveSpeed | Walking speed |
+| ESprintSpeed | Extra speed while sprinting |
+| EStamina | Stamina (dashes) |
+| EOOCHealthRegen | Health regen while out of combat |
+
+### 3. See what's in a downloaded copy of the data (optional)
+
+```powershell
+.venv\Scripts\python scripts\inspectSnapshot.py --patch 2026-12-09
+```
+
+This lists how many heroes and items were downloaded, and which game version
+they came from.
+
+---
+
+## What it doesn't do yet
+
+To keep things honest, Soulforge leaves these out for now instead of guessing:
+
+- The bonus stats you get for spending lots of souls in one shop category.
+- How damage resistances stack when you have several of them. They're
+  simply added up for now, which probably isn't how the game does it.
+- Percentage boosts to other stats, such as "+10% max health". These are
+  shown on their own line instead of being applied.
+- Items that only work in certain situations. These are always listed under
+  "Skipped".
+
+---
+
+## Something went wrong?
+
+- **"python is not recognized"**: Python isn't installed, or the "Add to
+  PATH" box wasn't ticked. Run the Python installer again and tick that box.
+- **"No snapshot for patch"**: you haven't downloaded the numbers for that
+  date yet, or you typed a different date. Do "Download the latest game
+  numbers" first.
+- **"No hero named ..." or "No shop item named ..."**: check the spelling
+  and capital letters. Names must match the game exactly.
+
+---
+
+## For people who want to help build it
+
+Run the automatic checks with:
+
+```powershell
+.venv\Scripts\python -m pytest
+```
+
+The engine code is in the `soulforge` folder, the commands you run are in
+`scripts`, and the checks are in `tests`.
+
+---
+
+*Deadlock and everything in it belongs to Valve. Soulforge is a fan project
+and isn't connected to Valve. No game art is stored here.*
