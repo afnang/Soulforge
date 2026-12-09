@@ -23,6 +23,7 @@ class Snapshot(BaseModel):
     patchId: str = Field(min_length=1)
     source: str
     fetchedAt: str
+    clientVersion: int | None = None  # game build number the data came from
     heroes: list[dict]
     items: list[dict]
 
