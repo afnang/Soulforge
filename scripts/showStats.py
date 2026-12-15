@@ -8,13 +8,10 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from soulforge.models import parseGameData  # noqa: E402
-from soulforge.snapshot import loadSnapshot  # noqa: E402
-from soulforge.statCalculator import calculateStats  # noqa: E402
+from soulforge.models import parseGameData
+from soulforge.snapshot import loadSnapshot
+from soulforge.statCalculator import calculateStats
 
 
 def splitList(text: str | None) -> list[str]:

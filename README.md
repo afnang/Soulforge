@@ -197,6 +197,14 @@ To keep things honest, Soulforge leaves these out for now instead of guessing:
   numbers" first.
 - **"No hero named ..." or "No shop item named ..."**: check the spelling
   and capital letters. Names must match the game exactly.
+- **"data for ... is already saved"**: you already downloaded the numbers
+  under that date. Soulforge keeps old copies on purpose, so use today's
+  date. If you really want to replace that copy, add `--overwrite` to the end.
+- **"the game data ... has changed shape"**: Deadlock had an update that
+  changed how its data is laid out. The download is saved, but Soulforge's
+  code needs updating before it can use it.
+- **"... is listed more than once"**: an item appears twice in your list.
+  Each item can only count once.
 - **"port 8000 is busy"**: something else is using that address. Add
   `--port 8001` to the end of the web page command, and go to
   **http://127.0.0.1:8001** instead.

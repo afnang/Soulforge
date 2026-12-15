@@ -11,13 +11,10 @@ from __future__ import annotations
 import argparse
 import sys
 import webbrowser
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from soulforge.models import parseGameData  # noqa: E402
-from soulforge.snapshot import listPatches, loadSnapshot  # noqa: E402
-from soulforge.webServer import makeServer  # noqa: E402
+from soulforge.models import parseGameData
+from soulforge.snapshot import loadSnapshot, newestPatch
+from soulforge.webServer import makeServer
 
 
 def main() -> None:
@@ -27,14 +24,13 @@ def main() -> None:
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser")
     args = parser.parse_args()
 
-    patches = listPatches()
-    if not patches:
+    patchId = args.patch or newestPatch()
+    if patchId is None:
         sys.exit("Problem: no game data downloaded yet. Run scripts/fetchData.py first.")
-    patchId = args.patch or patches[-1]
 
     try:
         gameData = parseGameData(loadSnapshot(patchId))
-    except FileNotFoundError as error:
+    except (FileNotFoundError, ValueError) as error:
         sys.exit(f"Problem: {error}")
 
     try:

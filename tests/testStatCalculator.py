@@ -6,19 +6,7 @@ Haze max_health 695, +35 health per level-up, Extra Health +210.
 
 import pytest
 
-from soulforge.models import parseGameData
-from soulforge.snapshot import DATA_DIR, loadSnapshot
 from soulforge.statCalculator import STAT_LINKS, calculateStats
-
-PATCH = "2026-12-09"
-pytestmark = pytest.mark.skipif(
-    not (DATA_DIR / PATCH / "snapshot.json").exists(), reason=f"snapshot {PATCH} not downloaded"
-)
-
-
-@pytest.fixture(scope="module")
-def gameData():
-    return parseGameData(loadSnapshot(PATCH))
 
 
 def testLevelOneNoItemsIsJustStartingStats(gameData):
@@ -80,3 +68,9 @@ def testExplainMentionsEverySource(gameData):
 def testUnknownItemRaises(gameData):
     with pytest.raises(KeyError):
         calculateStats(gameData, "Haze", itemNames=["Not An Item"])
+
+
+def testItemListedTwiceIsRejected(gameData):
+    # Counting it twice would give Haze 695 + 210 + 210 health.
+    with pytest.raises(ValueError, match="Extra Health is listed more than once"):
+        calculateStats(gameData, "Haze", itemNames=["Extra Health", "Extra Health"])
