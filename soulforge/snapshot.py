@@ -37,10 +37,14 @@ class Snapshot(BaseModel):
         return value
 
 
-def saveSnapshot(snapshot: Snapshot, dataDir: Path = DATA_DIR) -> Path:
+def saveSnapshot(snapshot: Snapshot, dataDir: Path = DATA_DIR, overwrite: bool = False) -> Path:
+    """Save a snapshot. Refuses to replace saved data unless `overwrite` is True,
+    because old patches are kept on purpose (to compare before and after)."""
     folder = dataDir / snapshot.patchId
-    folder.mkdir(parents=True, exist_ok=True)
     path = folder / "snapshot.json"
+    if path.exists() and not overwrite:
+        raise FileExistsError(f"Data for patch '{snapshot.patchId}' is already saved at {path}")
+    folder.mkdir(parents=True, exist_ok=True)
     path.write_text(snapshot.model_dump_json(indent=2), encoding="utf-8")
     return path
 
@@ -56,6 +60,15 @@ def listPatches(dataDir: Path = DATA_DIR) -> list[str]:
     if not dataDir.exists():
         return []
     return sorted(p.parent.name for p in dataDir.glob("*/snapshot.json"))
+
+
+def newestPatch(dataDir: Path = DATA_DIR) -> str | None:
+    """The most recently saved patch, by when its file was written (not by name:
+    "2026-12-9" sorts after "2026-12-10" alphabetically)."""
+    paths = list(dataDir.glob("*/snapshot.json")) if dataDir.exists() else []
+    if not paths:
+        return None
+    return max(paths, key=lambda p: p.stat().st_mtime).parent.name
 
 
 def describeFields(records: list[dict]) -> dict[str, int]:

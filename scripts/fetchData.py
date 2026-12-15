@@ -1,6 +1,6 @@
 """Download Deadlock hero and item data and save it as a versioned snapshot.
 
-Run this on YOUR computer (it needs internet access):
+Run this on YOUR computer (it needs internet access). Use today's date:
 
     python scripts/fetchData.py --patch 2026-12-09
 
@@ -20,11 +20,9 @@ import json
 import sys
 import urllib.request
 from datetime import datetime, timezone
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from soulforge.snapshot import Snapshot, saveSnapshot  # noqa: E402
+from soulforge.models import parseGameData
+from soulforge.snapshot import Snapshot, listPatches, saveSnapshot
 
 BASE_URL = "https://api.deadlock-api.com/v1/assets"
 STEAM_INFO_URL = f"{BASE_URL}/steam-info"
@@ -47,8 +45,16 @@ def getList(url: str) -> list[dict]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--patch", required=True, help="label for this snapshot, e.g. 2026-12-09")
+    parser.add_argument("--patch", required=True, help="label for this snapshot: today's date, e.g. 2026-12-09")
+    parser.add_argument("--overwrite", action="store_true", help="replace data already saved under this date")
     args = parser.parse_args()
+
+    # Check before downloading, so nothing is wasted and nothing is lost.
+    if args.patch in listPatches() and not args.overwrite:
+        sys.exit(
+            f"Problem: data for '{args.patch}' is already saved, and old data is kept on purpose.\n"
+            f"Use today's date instead, or add --overwrite to replace it."
+        )
 
     steamInfo = getJson(STEAM_INFO_URL)
     clientVersion = int(steamInfo["client_version"])
@@ -71,8 +77,16 @@ def main() -> None:
         heroes=heroes,
         items=items,
     )
-    path = saveSnapshot(snapshot)
+    path = saveSnapshot(snapshot, overwrite=args.overwrite)
     print(f"Saved {path}")
+
+    # Check the new data matches what Soulforge understands, and say so plainly if not.
+    try:
+        parseGameData(snapshot)
+    except ValueError as error:
+        print(f"\nWarning: {error}")
+        return
+    print("Data checked: Soulforge can read it.")
     print("Next: python scripts/inspectSnapshot.py --patch", args.patch)
 
 

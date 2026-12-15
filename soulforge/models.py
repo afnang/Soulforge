@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic.alias_generators import to_snake
 
 from soulforge.snapshot import Snapshot
@@ -256,11 +256,24 @@ class GameData(BaseModel):
         return self.shopItems[name]
 
 
+class GameDataChanged(ValueError):
+    """The game data no longer matches these models (usually after a game update)."""
+
+
 def parseGameData(snapshot: Snapshot) -> GameData:
-    heroes = [Hero.model_validate(raw) for raw in snapshot.heroes]
-    shopItems = [
-        ShopItem.model_validate(raw) for raw in snapshot.items if raw.get("type") == "upgrade"
-    ]
+    try:
+        heroes = [Hero.model_validate(raw) for raw in snapshot.heroes]
+        shopItems = [
+            ShopItem.model_validate(raw) for raw in snapshot.items if raw.get("type") == "upgrade"
+        ]
+    except ValidationError as error:
+        first = error.errors()[0]
+        where = ".".join(str(part) for part in first["loc"])
+        raise GameDataChanged(
+            f"the game data for '{snapshot.patchId}' has changed shape (probably a game update), "
+            f"so Soulforge's code needs updating before it can use it. "
+            f"First difference: {error.title} field '{where}': {first['msg']}."
+        ) from error
     return GameData(
         patchId=snapshot.patchId,
         clientVersion=snapshot.clientVersion,

@@ -3,6 +3,8 @@
 The data below is FAKE and only exists to test the code. It is not Deadlock data.
 """
 
+import os
+
 import pytest
 from pydantic import ValidationError
 
@@ -11,6 +13,7 @@ from soulforge.snapshot import (
     describeFields,
     listPatches,
     loadSnapshot,
+    newestPatch,
     saveSnapshot,
 )
 
@@ -55,3 +58,29 @@ def testUnsafePatchIdsAreRejected(bad):
 def testDescribeFieldsCountsKeys():
     records = [{"id": 1, "name": "a"}, {"id": 2, "extra": 1}]
     assert describeFields(records) == {"id": 2, "name": 1, "extra": 1}
+
+
+def testSavingTwiceUnderOneDateIsRefused(tmp_path):
+    saveSnapshot(makeSnapshot(), dataDir=tmp_path)
+    with pytest.raises(FileExistsError, match="already saved"):
+        saveSnapshot(makeSnapshot(), dataDir=tmp_path)
+
+
+def testOverwriteReplacesSavedData(tmp_path):
+    saveSnapshot(makeSnapshot(), dataDir=tmp_path)
+    newer = makeSnapshot().model_copy(update={"source": "newer"})
+    saveSnapshot(newer, dataDir=tmp_path, overwrite=True)
+    assert loadSnapshot("test-patch", dataDir=tmp_path).source == "newer"
+
+
+def testNewestPatchGoesByWhenSavedNotByName(tmp_path):
+    # Alphabetically "2026-12-9" comes after "2026-12-10", but 12-10 was saved later.
+    older = saveSnapshot(makeSnapshot("2026-12-9"), dataDir=tmp_path)
+    newer = saveSnapshot(makeSnapshot("2026-12-10"), dataDir=tmp_path)
+    os.utime(older, (1_000_000, 1_000_000))
+    os.utime(newer, (2_000_000, 2_000_000))
+    assert newestPatch(dataDir=tmp_path) == "2026-12-10"
+
+
+def testNewestPatchIsNoneWithoutData(tmp_path):
+    assert newestPatch(dataDir=tmp_path / "does-not-exist") is None

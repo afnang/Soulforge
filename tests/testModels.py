@@ -5,36 +5,20 @@ The expected numbers here (e.g. Haze's 695 health) are extracted from the
 change, the data changed, not the code.
 """
 
+import copy
+
 import pytest
 from pydantic import ValidationError
 
-from soulforge.models import Hero, ItemProperty, ShopItem, parseGameData
-from soulforge.snapshot import DATA_DIR, loadSnapshot
-
-PATCH = "2026-12-09"
-needsSnapshot = pytest.mark.skipif(
-    not (DATA_DIR / PATCH / "snapshot.json").exists(), reason=f"snapshot {PATCH} not downloaded"
-)
+from soulforge.models import GameDataChanged, Hero, ItemProperty, ShopItem, parseGameData
 
 
-@pytest.fixture(scope="module")
-def snapshot():
-    return loadSnapshot(PATCH)
-
-
-@pytest.fixture(scope="module")
-def gameData(snapshot):
-    return parseGameData(snapshot)
-
-
-@needsSnapshot
 def testEveryHeroValidates(snapshot):
     for raw in snapshot.heroes:
         Hero.model_validate(raw)
     assert len(snapshot.heroes) == 65
 
 
-@needsSnapshot
 def testEveryShopItemValidates(snapshot):
     raws = [raw for raw in snapshot.items if raw["type"] == "upgrade"]
     for raw in raws:
@@ -42,7 +26,6 @@ def testEveryShopItemValidates(snapshot):
     assert len(raws) == 250
 
 
-@needsSnapshot
 def testOnlyPlayableHeroesAndBuyableItemsAreKept(gameData):
     assert len(gameData.heroes) == 44
     assert len(gameData.shopItems) == 173
@@ -50,7 +33,6 @@ def testOnlyPlayableHeroesAndBuyableItemsAreKept(gameData):
     assert all(i.isBuyable for i in gameData.shopItems.values())
 
 
-@needsSnapshot
 def testHazeStartingStatsAndLevels(gameData):
     haze = gameData.hero("Haze")
     assert haze.startingStats["max_health"].value == 695
@@ -62,13 +44,11 @@ def testHazeStartingStatsAndLevels(gameData):
     assert haze.levelUpsReached(36) == 35
 
 
-@needsSnapshot
 def testLevelOutOfRangeIsRejected(gameData):
     with pytest.raises(ValueError):
         gameData.hero("Haze").levelUpsReached(37)
 
 
-@needsSnapshot
 def testExtraHealthIsAnAlwaysOnHealthBonus(gameData):
     item = gameData.shopItem("Extra Health")
     assert (item.cost, item.itemTier, item.itemSlotType) == (800, 1, "vitality")
@@ -78,21 +58,18 @@ def testExtraHealthIsAnAlwaysOnHealthBonus(gameData):
     assert bonus.bonusKind == "always"
 
 
-@needsSnapshot
 def testMonsterRoundsNpcBonusIsConditional(gameData):
     bonus = gameData.shopItem("Monster Rounds").properties["NonPlayerBonusWeaponPower"]
     assert bonus.conditional == "against NPCs"
     assert bonus.bonusKind == "conditional"
 
 
-@needsSnapshot
 def testEveryStatBonusHasANumber(gameData):
     for item in gameData.shopItems.values():
         for prop in item.statBonuses().values():
             assert prop.number is not None
 
 
-@needsSnapshot
 def testUnknownNameGivesClearError(gameData):
     with pytest.raises(KeyError, match="Not A Hero"):
         gameData.hero("Not A Hero")
@@ -128,3 +105,12 @@ def testNumberParsing(value, expected):
 def testBonusKind(fields, expected):
     prop = ItemProperty.model_validate({"value": "5", "provided_property_type": "X", **fields})
     assert prop.bonusKind == expected
+
+
+def testNewApiFieldGivesAPlainMessage(snapshot):
+    heroes = copy.deepcopy(snapshot.heroes)
+    heroes[0]["brand_new_field"] = 1
+    changed = snapshot.model_copy(update={"heroes": heroes})
+    with pytest.raises(GameDataChanged, match="has changed shape") as error:
+        parseGameData(changed)
+    assert "brand_new_field" in str(error.value)

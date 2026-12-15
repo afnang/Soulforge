@@ -143,7 +143,11 @@ def calculateStats(
     gameData: GameData, heroName: str, level: int = 1, itemNames: list[str] | None = None
 ) -> StatSheet:
     hero: Hero = gameData.hero(heroName)
-    items: list[ShopItem] = [gameData.shopItem(name) for name in (itemNames or [])]
+    itemNames = itemNames or []
+    for name in itemNames:
+        if itemNames.count(name) > 1:
+            raise ValueError(f"{name} is listed more than once")
+    items: list[ShopItem] = [gameData.shopItem(name) for name in itemNames]
     lines: dict[str, list[Contribution]] = {}
 
     def add(stat: str, contribution: Contribution) -> None:
