@@ -109,3 +109,24 @@ def testServerExplainsBadRequests(serverUrl, query):
 def testServerDoesNotServeFilesOutsideWebFolder(serverUrl):
     status, _, body = getUrl(serverUrl + "/../pyproject.toml")
     assert b"[project]" not in body
+
+
+def testStatSheetHasTheGun(gameData):
+    sheet = buildStatSheet(gameData, "Haze", 1, [])
+    assert sheet["gun"]["name"] == "Censure & Penance"
+    keys = [row["key"] for row in sheet["gun"]["rows"]]
+    assert keys[0] == "damagePerSecond"
+    assert "bulletsPerShot" not in keys  # hidden when a gun fires one bullet per shot
+    dps = next(row for row in sheet["headline"] if row["key"] == "damagePerSecond")
+    assert dps["name"] == "Gun DPS"
+    assert dps["total"] == pytest.approx(5.26 / 0.105, abs=1e-3)
+    assert dps["formula"]
+
+
+def testGunRowsCarryLabelsToThePage(gameData):
+    sheet = buildStatSheet(gameData, "Haze", 10, ["Rapid Rounds"])
+    rows = {row["key"]: row for row in sheet["gun"]["rows"]}
+    assert rows["shotsPerSecond"]["label"] == "estimated"
+    assert rows["reloadTime"]["label"] == "extracted"
+    assert "MODIFIER_VALUE_BASE_BULLET_DAMAGE_FROM_LEVEL" not in [row["key"] for row in sheet["others"]]
+    assert [row["key"] for row in sheet["headline"]][2] == "damagePerSecond"

@@ -753,6 +753,20 @@ input[type="range"]::-moz-range-thumb {
   transform: rotate(45deg);
 }
 
+.statGroupTitle .gunName {
+  margin-left: auto;
+  color: var(--colorTextFaint);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.gunNote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--colorLine); }
+
+.trace .formula { margin-bottom: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--colorLineSoft); }
+.trace .formula .amount { color: var(--accent); }
+.trace .formula .source { color: var(--colorText); }
+
 .statRow { border-bottom: 1px solid var(--colorLineSoft); }
 
 .statRow summary {

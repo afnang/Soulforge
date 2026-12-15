@@ -232,6 +232,109 @@ class ShopItem(GameModel):
         return {name: prop for name, prop in self.properties.items() if prop.isStatBonus}
 
 
+# ---------------------------------------------------------------- weapons
+
+
+class WeaponInfo(GameModel):
+    """A gun's numbers. Most guns have every field; a few special weapons don't."""
+
+    # Used by the calculator (all extracted):
+    bulletDamage: float | None = None
+    bullets: int | None = None  # bullets fired per shot (shotguns fire several)
+    burstShotCount: int | None = None  # shots per trigger pull
+    cycleTime: float | None = None  # seconds between shots (or between bursts)
+    intraBurstCycleTime: float | None = None  # seconds between shots inside a burst
+    clipSize: int | None = None
+    reloadDuration: float | None = None
+
+    # Special firing mechanics we don't model yet (the page warns about them):
+    spinsUp: bool | None = None
+    isSemiAuto: bool | None = None
+    reloadSingleBullets: bool | None = None
+
+    # The data source's own calculated figures (tests compare ours to these):
+    shotsPerSecond: float | None = None
+    shotsPerSecondWithReload: float | None = None
+    bulletsPerSecond: float | None = None
+    bulletsPerSecondWithReload: float | None = None
+    damagePerSecond: float | None = None
+    damagePerSecondWithReload: float | None = None
+    damagePerShot: float | None = None
+    damagePerMagazine: float | None = None
+
+    # Everything else, listed so a new or renamed field is noticed:
+    canZoom: bool | None = None
+    bulletGravityScale: float | None = None
+    bulletInheritShooterVelocityScale: float | None = None
+    bulletLifetime: float | None = None
+    bulletRadius: float | None = None
+    bulletRadiusVsWorld: float | None = None
+    bulletReflectAmount: float | None = None
+    bulletReflectScale: float | None = None
+    bulletWhizDistance: float | None = None
+    bulletSpeed: float | None = None
+    bulletSpeedCurve: dict[str, Any] | None = None
+    bulletHandlerType: str | None = None
+    critBonusAgainstNpcs: float | None = None
+    critBonusEnd: float | None = None
+    critBonusEndRange: float | None = None
+    critBonusStart: float | None = None
+    critBonusStartRange: float | None = None
+    damageFalloffBias: float | None = None
+    damageFalloffEndRange: float | None = None
+    damageFalloffEndScale: float | None = None
+    damageFalloffStartRange: float | None = None
+    damageFalloffStartScale: float | None = None
+    horizontalPunch: float | None = None
+    verticalPunch: float | None = None
+    range: float | None = None
+    recoilRecoverySpeed: float | None = None
+    recoilRecoveryDelayFactor: float | None = None
+    recoilShotIndexRecoveryTimeFactor: float | None = None
+    recoilSpeed: float | None = None
+    recoilSeed: float | None = None
+    horizontalRecoil: dict[str, Any] | None = None
+    verticalRecoil: dict[str, Any] | None = None
+    recycleTime: float | None = None
+    reloadMoveSpeed: float | None = None
+    reloadSingleBulletsInitialDelay: float | None = None
+    reloadSingleBulletsAllowCancel: bool | None = None
+    scatterYawScale: float | None = None
+    shootMoveSpeedPercent: float | None = None
+    shootSpreadPenaltyDecay: float | None = None
+    shootSpreadPenaltyDecayDelay: float | None = None
+    shootSpreadPenaltyPerShot: float | None = None
+    shootingUpSpreadPenalty: float | None = None
+    aimingShotSpreadPenalty: list[float] | None = None
+    standingShotSpreadPenalty: list[float] | None = None
+    spread: float | None = None
+    standingSpread: float | None = None
+    zoomFov: float | None = None
+    zoomMoveSpeedPercent: float | None = None
+    maxSpinCycleTime: float | None = None
+    spinIncreaseRate: float | None = None
+    spinDecayRate: float | None = None
+    semiAutoCycleRate: float | None = None
+
+
+class Weapon(GameModel):
+    type: Literal["weapon"]
+    id: int
+    className: str
+    name: str
+    startTrained: bool
+    image: str | None = None
+    imageWebp: str | None = None
+    heroes: list[Any]
+    hero: int | None = None
+    properties: dict[str, ItemProperty]
+    weaponInfo: WeaponInfo
+    useCustomCrosshairSettings: bool | None = None
+    customCrosshairSettings: dict[str, Any] | None = None
+    crosshairCssClass: str | None = None
+    updateTime: int | None = None
+
+
 # ---------------------------------------------------------------- loading
 
 
@@ -244,6 +347,13 @@ class GameData(BaseModel):
     clientVersion: int | None
     heroes: dict[str, Hero]
     shopItems: dict[str, ShopItem]
+    weapons: dict[str, Weapon]  # by class name, e.g. "citadel_weapon_haze_set"
+
+    def heroGun(self, hero: Hero) -> Weapon:
+        className = hero.items.get("weapon_primary", "")
+        if className not in self.weapons:
+            raise KeyError(f"No gun found for {hero.name} in patch {self.patchId}")
+        return self.weapons[className]
 
     def hero(self, name: str) -> Hero:
         if name not in self.heroes:
@@ -266,6 +376,7 @@ def parseGameData(snapshot: Snapshot) -> GameData:
         shopItems = [
             ShopItem.model_validate(raw) for raw in snapshot.items if raw.get("type") == "upgrade"
         ]
+        weapons = [Weapon.model_validate(raw) for raw in snapshot.items if raw.get("type") == "weapon"]
     except ValidationError as error:
         first = error.errors()[0]
         where = ".".join(str(part) for part in first["loc"])
@@ -279,4 +390,5 @@ def parseGameData(snapshot: Snapshot) -> GameData:
         clientVersion=snapshot.clientVersion,
         heroes={h.name: h for h in heroes if h.isPlayable},
         shopItems={i.name: i for i in shopItems if i.isBuyable},
+        weapons={w.className: w for w in weapons},
     )

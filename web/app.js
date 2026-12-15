@@ -265,7 +265,7 @@ function renderStats(data) {
     ...data.headline.map((row) =>
       el(
         "div",
-        { class: "headStat", "data-theme": themeFor(row.key, data.groups) },
+        { class: "headStat", "data-theme": themeFor(row.key, [{ theme: "weapon", rows: data.gun.rows }, ...data.groups]) },
         el("span", { class: "headValue" }, formatNumber(row.total), row.unit ? el("span", { class: "unit", text: row.unit.trim() }) : null),
         el("span", { class: "headName" }, row.name, row.label ? el("span", { class: "labelDot", "data-label": row.label, title: row.label }) : null),
       ),
@@ -273,6 +273,13 @@ function renderStats(data) {
   );
 
   $("statGroups").replaceChildren(
+    el(
+      "section",
+      { class: "statGroup", "data-theme": "weapon" },
+      el("h3", { class: "statGroupTitle" }, "Gun", el("span", { class: "gunName", text: data.gun.name })),
+      data.gun.rows.map(statRow),
+      data.gun.notes.map((note) => el("p", { class: "hint gunNote", text: note })),
+    ),
     ...data.groups.map((group) =>
       el(
         "section",
@@ -298,8 +305,10 @@ function renderStats(data) {
 
 const openRows = new Set(); // remember which traces are open between updates
 
+// Gun rows multiply their inputs, so they show the sum first and plain numbers (no + signs).
 function statRow(row) {
-  const changed = row.contributions.some((c) => c.modifier);
+  const isGun = Boolean(row.formula);
+  const changed = isGun ? row.label === "estimated" : row.contributions.some((c) => c.modifier);
   const details = el(
     "details",
     {
@@ -316,11 +325,12 @@ function statRow(row) {
     el(
       "ul",
       { class: "trace" },
+      isGun ? el("li", { class: "formula" }, el("span", { class: "amount", text: "=" }), el("span", { class: "source", text: row.formula })) : null,
       row.contributions.map((c) =>
         el(
           "li",
           {},
-          el("span", { class: "amount", text: signed(c.value) }),
+          el("span", { class: "amount", text: isGun ? formatNumber(c.value) : signed(c.value) }),
           el("span", { class: "source" }, c.source, c.modifier && c.modifier !== row.key ? el("span", { class: "modifier", text: c.modifier }) : null),
         ),
       ),
