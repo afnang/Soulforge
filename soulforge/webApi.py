@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from soulforge.gunStats import BULLET_DAMAGE_FROM_LEVEL, GunSheet, GunStat, calculateGun
 from soulforge.models import GameData, Hero, ShopItem
 from soulforge.statCalculator import StatLine, StatSheet, calculateStats
 
@@ -31,7 +32,6 @@ STAT_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("MODIFIER_VALUE_AMMO_CLIP_SIZE_PERCENT", "Ammo", "%"),
         ("MODIFIER_VALUE_BONUS_BULLET_SPEED_PERCENT", "Bullet speed", "%"),
         ("MODIFIER_VALUE_BULLET_LIFESTEAL", "Bullet lifesteal", "%"),
-        ("MODIFIER_VALUE_BASE_BULLET_DAMAGE_FROM_LEVEL", "Bullet damage from levels", ""),
         ("ELightMeleeDamage", "Light melee", ""),
         ("EHeavyMeleeDamage", "Heavy melee", ""),
         ("MODIFIER_VALUE_MELEE_DAMAGE_INCREASE", "Melee damage", "%"),
@@ -50,7 +50,18 @@ STAT_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
     ]),
 ]
 
-HEADLINE_STATS = ["EMaxHealth", "ETechPower", "MODIFIER_VALUE_WEAPON_DAMAGE_INCREASE", "EMaxMoveSpeed"]
+HEADLINE_STATS = ["EMaxHealth", "ETechPower", "EMaxMoveSpeed"]
+
+# Gun stats, in the order the page shows them.
+GUN_NAMES: dict[str, tuple[str, str]] = {
+    "damagePerSecond": ("Damage per second", ""),
+    "bulletDamage": ("Bullet damage", ""),
+    "bulletsPerShot": ("Bullets per shot", ""),
+    "shotsPerSecond": ("Shots per second", ""),
+    "magazine": ("Magazine", ""),
+    "damagePerMagazine": ("Damage per magazine", ""),
+    "reloadTime": ("Reload time", " s"),
+}
 
 STAT_NAMES = {key: (name, unit) for _, _, rows in STAT_GROUPS for key, name, unit in rows}
 
@@ -146,8 +157,34 @@ def _emptyRow(key: str) -> dict[str, Any]:
     }
 
 
+def _gunRow(stat: GunStat, name: str | None = None) -> dict[str, Any]:
+    defaultName, unit = GUN_NAMES[stat.key]
+    return {
+        "key": stat.key,
+        "name": name or defaultName,
+        "unit": unit,
+        "total": round(stat.value, 4),
+        "label": stat.label,
+        "formula": stat.formula,
+        "contributions": [
+            {"value": round(c.value, 4), "source": c.source, "modifier": c.modifier, "label": c.label}
+            for c in stat.inputs
+        ],
+    }
+
+
+def _gunSection(gun: GunSheet) -> dict[str, Any]:
+    rows = [
+        _gunRow(gun.stats[key])
+        for key in GUN_NAMES
+        if key in gun.stats and not (key == "bulletsPerShot" and gun.get(key) == 1)
+    ]
+    return {"name": gun.gunName, "rows": rows, "notes": gun.notes}
+
+
 def buildStatSheet(gameData: GameData, heroName: str, level: int, itemNames: list[str]) -> dict[str, Any]:
     sheet: StatSheet = calculateStats(gameData, heroName, level, itemNames)
+    gun = calculateGun(gameData, sheet)
     hero = gameData.hero(heroName)
     shown: set[str] = set()
     groups = []
@@ -159,19 +196,20 @@ def buildStatSheet(gameData: GameData, heroName: str, level: int, itemNames: lis
     others = [
         _statRow(line)
         for key, line in sorted(sheet.stats.items(), key=lambda kv: friendlyStatName(kv[0]))
-        if key not in shown and line.total != 0
+        if key not in shown and key != BULLET_DAMAGE_FROM_LEVEL and line.total != 0  # that one is in the gun's bullet damage
     ]
+    headline = [_statRow(sheet.stats[key]) if key in sheet.stats else _emptyRow(key) for key in HEADLINE_STATS]
+    headline.insert(2, _gunRow(gun.stats["damagePerSecond"], name="Gun DPS"))
     return {
         "hero": sheet.hero,
         "level": sheet.level,
         "soulsForLevel": hero.levelInfo[str(level)].requiredGold,
         "items": sheet.items,
         "totalCost": sum(gameData.shopItem(name).cost for name in sheet.items),
-        "headline": [
-            _statRow(sheet.stats[key]) if key in sheet.stats else _emptyRow(key) for key in HEADLINE_STATS
-        ],
+        "headline": headline,
+        "gun": _gunSection(gun),
         "groups": groups,
         "others": others,
         "skipped": [s.model_dump() for s in sheet.skipped],
-        "notModelled": sheet.notModelled,
+        "notModelled": sheet.notModelled + gun.notModelled,
     }

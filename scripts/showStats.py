@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from soulforge.gunStats import calculateGun
 from soulforge.models import parseGameData
 from soulforge.snapshot import loadSnapshot
 from soulforge.statCalculator import calculateStats
@@ -30,11 +31,14 @@ def main() -> None:
     try:
         gameData = parseGameData(loadSnapshot(args.patch))
         sheet = calculateStats(gameData, args.hero, args.level, splitList(args.items))
+        gun = calculateGun(gameData, sheet)
     except (FileNotFoundError, KeyError, ValueError) as error:
         # Show a short, plain message instead of a long error report.
         message = error.args[0] if error.args else str(error)
         sys.exit(f"Problem: {message}")
     print(sheet.explain(splitList(args.stats) or None))
+    if not args.stats:  # the gun section, unless only some stats were asked for
+        print("\n" + gun.explain())
 
 
 if __name__ == "__main__":
