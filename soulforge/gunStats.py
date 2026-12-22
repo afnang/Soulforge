@@ -17,9 +17,15 @@ Our rules (assumptions until checked in-game):
   divided by (time between bursts + shots in a burst x time between them in
   the burst), the same way the data source counts it. Fire rate % multiplies it.
 - Magazine = magazine size x (1 + ammo % / 100), not rounded (rounding unknown).
+- Time to kill (one gun against one build, every bullet hitting the body):
+  damage per shot is cut by the target's bullet resist %, the first shot is
+  fired at 0 s, and each reload takes the listed reload time. Only whole
+  magazines count. Healing, headshots and distance are ignored.
 """
 
 from __future__ import annotations
+
+import math
 
 from pydantic import BaseModel, ConfigDict
 
@@ -30,6 +36,7 @@ BULLET_DAMAGE_FROM_LEVEL = "MODIFIER_VALUE_BASE_BULLET_DAMAGE_FROM_LEVEL"
 WEAPON_DAMAGE = "MODIFIER_VALUE_WEAPON_DAMAGE_INCREASE"
 FIRE_RATE = "MODIFIER_VALUE_FIRE_RATE"
 AMMO = "MODIFIER_VALUE_AMMO_CLIP_SIZE_PERCENT"
+BULLET_RESIST = "MODIFIER_VALUE_BULLET_ARMOR_DAMAGE_RESIST"
 
 GUN_NOT_MODELLED = [
     "DPS including reloads: the data source adds an extra 0.25 s to every reload, which the game data doesn't explain",
@@ -194,3 +201,47 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
 
     notes = [note for flag, note in SPECIAL_GUN_NOTES.items() if getattr(info, flag)]
     return GunSheet(gunName=gun.name, stats=stats, notes=notes, notModelled=GUN_NOT_MODELLED)
+
+
+def timeToKill(attacker: GunSheet, defender: StatSheet) -> GunStat:
+    """Seconds for the attacker's gun to take the defender from full health to 0."""
+    health = defender.get("EMaxHealth")
+    resist = defender.get(BULLET_RESIST)
+    if resist >= 100:
+        raise ValueError(f"{defender.hero} has {resist:g}% bullet resist, so bullets do no damage")
+    bullet = attacker.stats["bulletDamage"]
+    pellets = attacker.get("bulletsPerShot")
+    rate = attacker.get("shotsPerSecond")
+    reload = attacker.get("reloadTime")
+    perShot = bullet.value * pellets * (1 - resist / 100)
+    shots = max(1, math.ceil(health / perShot))  # a kill always takes at least one shot
+    magazine = max(1, math.floor(attacker.get("magazine")))
+    reloads = math.ceil(shots / magazine) - 1
+    seconds = (shots - 1) / rate + reloads * reload
+
+    def fromLine(stat: str, what: str) -> Contribution:
+        line = defender.stats.get(stat)
+        return Contribution(
+            value=line.total if line else 0.0,
+            source=f"{defender.hero} {what}",
+            label=line.label if line else "extracted",
+        )
+
+    return GunStat(
+        key="timeToKill",
+        value=seconds,
+        label="estimated",
+        formula=(
+            f"{shots} shots of {perShot:.4g} damage ({resist:g}% bullet resist) for {health:g} health: "
+            f"({shots} - 1) / {rate:.4g} shots per second + {reloads} reloads x {reload:g} s"
+        ),
+        inputs=[
+            Contribution(value=bullet.value, source=f"{attacker.gunName} bullet damage", label=bullet.label),
+            Contribution(value=pellets, source=f"{attacker.gunName} bullets per shot"),
+            Contribution(value=rate, source=f"{attacker.gunName} shots per second", label=attacker.stats["shotsPerSecond"].label),
+            Contribution(value=magazine, source=f"{attacker.gunName} magazine (whole shots)", label=attacker.stats["magazine"].label),
+            Contribution(value=reload, source=f"{attacker.gunName} reload time"),
+            fromLine("EMaxHealth", "max health"),
+            fromLine(BULLET_RESIST, "bullet resist %"),
+        ],
+    )

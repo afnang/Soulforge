@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from soulforge.gunStats import BULLET_DAMAGE_FROM_LEVEL, GunSheet, GunStat, calculateGun
+from soulforge.gunStats import BULLET_DAMAGE_FROM_LEVEL, GunSheet, GunStat, calculateGun, timeToKill
 from soulforge.models import GameData, Hero, ShopItem
 from soulforge.statCalculator import StatLine, StatSheet, calculateStats
 
@@ -61,6 +61,7 @@ GUN_NAMES: dict[str, tuple[str, str]] = {
     "magazine": ("Magazine", ""),
     "damagePerMagazine": ("Damage per magazine", ""),
     "reloadTime": ("Reload time", " s"),
+    "timeToKill": ("Time to kill", " s"),
 }
 
 STAT_NAMES = {key: (name, unit) for _, _, rows in STAT_GROUPS for key, name, unit in rows}
@@ -182,7 +183,26 @@ def _gunSection(gun: GunSheet) -> dict[str, Any]:
     return {"name": gun.gunName, "rows": rows, "notes": gun.notes}
 
 
-def buildStatSheet(gameData: GameData, heroName: str, level: int, itemNames: list[str]) -> dict[str, Any]:
+def _duel(gameData: GameData, sheet: StatSheet, gun: GunSheet, opponent: tuple[str, int, list[str]]) -> dict[str, Any]:
+    theirSheet = calculateStats(gameData, *opponent)
+    theirGun = calculateGun(gameData, theirSheet)
+    them = theirSheet.hero
+    return {
+        "opponent": {"hero": them, "level": theirSheet.level, "items": theirSheet.items},
+        "rows": [
+            {**_gunRow(timeToKill(gun, theirSheet), name=f"You kill {them}"), "key": "youKill"},
+            {**_gunRow(timeToKill(theirGun, sheet), name=f"{them} kills you"), "key": "theyKill"},
+        ],
+    }
+
+
+def buildStatSheet(
+    gameData: GameData,
+    heroName: str,
+    level: int,
+    itemNames: list[str],
+    opponent: tuple[str, int, list[str]] | None = None,  # (hero, level, items)
+) -> dict[str, Any]:
     sheet: StatSheet = calculateStats(gameData, heroName, level, itemNames)
     gun = calculateGun(gameData, sheet)
     hero = gameData.hero(heroName)
@@ -208,6 +228,7 @@ def buildStatSheet(gameData: GameData, heroName: str, level: int, itemNames: lis
         "totalCost": sum(gameData.shopItem(name).cost for name in sheet.items),
         "headline": headline,
         "gun": _gunSection(gun),
+        "duel": _duel(gameData, sheet, gun, opponent) if opponent else None,
         "groups": groups,
         "others": others,
         "skipped": [s.model_dump() for s in sheet.skipped],

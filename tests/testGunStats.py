@@ -6,7 +6,7 @@ between shots, magazine 25, reload 2.35 s, +0.143 bullet damage per level-up.
 
 import pytest
 
-from soulforge.gunStats import calculateGun
+from soulforge.gunStats import calculateGun, timeToKill
 from soulforge.statCalculator import calculateStats
 
 
@@ -67,3 +67,28 @@ def testSpecialGunsGetANote(gameData):
     assert any("one bullet at a time" in note for note in gunFor(gameData, "Abrams").notes)
     assert any("speeds up" in note for note in gunFor(gameData, "McGinnis").notes)
     assert gunFor(gameData, "Haze").notes == []
+
+
+def testTimeToKillCountsShotsAndReloads(gameData):
+    # Haze level 1 vs Abrams level 1 (760 health, no bullet resist):
+    # 760 / 5.26 = 145 shots; magazines of 25 -> 6 magazines, 5 reloads of 2.35 s.
+    ttk = timeToKill(gunFor(gameData, "Haze"), calculateStats(gameData, "Abrams"))
+    assert ttk.value == pytest.approx(144 / (1 / 0.105) + 5 * 2.35)
+    assert ttk.label == "estimated"
+
+
+def testBulletResistSlowsTheKill(gameData):
+    # Bullet Resilience: +35% bullet resist, so each shot does 65% damage.
+    haze = gunFor(gameData, "Haze")
+    plain = timeToKill(haze, calculateStats(gameData, "Abrams"))
+    tough = timeToKill(haze, calculateStats(gameData, "Abrams", 1, ["Bullet Resilience"]))
+    assert tough.formula.startswith("223 shots of 3.419 damage (35% bullet resist)")
+    assert tough.value > plain.value
+
+
+def testOneShotKillTakesNoTime(gameData):
+    # The first (and only) shot is fired at 0 s, even against a target with no health.
+    haze = gunFor(gameData, "Haze")
+    sheet = calculateStats(gameData, "Abrams")
+    tiny = sheet.model_copy(update={"stats": {}})  # no health, no resist
+    assert timeToKill(haze, tiny).value == 0

@@ -96,6 +96,17 @@
       </header>
 
       <div class="headline" id="headline"></div>
+
+      <section class="statGroup duel" data-theme="weapon" aria-labelledby="duelTitle">
+        <h3 class="statGroupTitle" id="duelTitle">Duel<span class="gunName" id="duelVs"></span></h3>
+        <p class="hint" id="duelHint">Save this build as the opponent, then change your build to see whose gun wins.</p>
+        <p class="duelVerdict" id="duelVerdict" hidden></p>
+        <div id="duelRows"></div>
+        <div class="duelButtons">
+          <button class="textButton" id="duelSet" type="button">Set this build as opponent</button>
+          <button class="textButton" id="duelClear" type="button" hidden>Remove opponent</button>
+        </div>
+      </section>
       <div id="statGroups"></div>
 
       <details class="otherStats" id="otherStatsBox" hidden>

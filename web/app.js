@@ -8,6 +8,7 @@ const state = {
   hero: null,
   level: 1,
   items: [],
+  opponent: null, // { hero, level, items } for the duel, or null
   slot: "weapon",
   requestId: 0,
 };
@@ -50,14 +51,28 @@ function readHash() {
     hero: params.get("hero"),
     level: Number(params.get("level")) || 1,
     items: params.getAll("item"),
+    opponent: params.get("vsHero")
+      ? { hero: params.get("vsHero"), level: Number(params.get("vsLevel")) || 1, items: params.getAll("vsItem") }
+      : null,
   };
 }
 
-function writeHash() {
+// The build (and opponent, if any) as address-bar / request parameters.
+function buildParams() {
   const params = new URLSearchParams();
   if (state.hero) params.set("hero", state.hero.name);
   params.set("level", state.level);
   state.items.forEach((name) => params.append("item", name));
+  if (state.opponent) {
+    params.set("vsHero", state.opponent.hero);
+    params.set("vsLevel", state.opponent.level);
+    state.opponent.items.forEach((name) => params.append("vsItem", name));
+  }
+  return params;
+}
+
+function writeHash() {
+  const params = buildParams();
   lastWrittenHash = "#" + params.toString();
   history.replaceState(null, "", lastWrittenHash);
 }
@@ -234,8 +249,7 @@ async function refreshStats() {
   if (!state.hero) return;
   writeHash();
   const requestId = ++state.requestId;
-  const params = new URLSearchParams({ hero: state.hero.name, level: state.level });
-  state.items.forEach((name) => params.append("item", name));
+  const params = buildParams();
 
   $("app").classList.add("updating");
   try {
@@ -272,6 +286,8 @@ function renderStats(data) {
     ),
   );
 
+  renderDuel(data.duel);
+
   $("statGroups").replaceChildren(
     el(
       "section",
@@ -301,6 +317,21 @@ function renderStats(data) {
   $("skippedBox").hidden = data.skipped.length === 0;
 
   $("notModelled").replaceChildren(...data.notModelled.map((note) => el("li", { text: note })));
+}
+
+function renderDuel(duel) {
+  const count = duel ? duel.opponent.items.length : 0;
+  $("duelVs").textContent = duel ? `vs ${duel.opponent.hero} · level ${duel.opponent.level} · ${count} item${count === 1 ? "" : "s"}` : "";
+  $("duelHint").hidden = Boolean(duel);
+  $("duelSet").textContent = duel ? "Replace with this build" : "Set this build as opponent";
+  $("duelClear").hidden = !duel;
+  $("duelRows").replaceChildren(...(duel ? duel.rows.map(statRow) : []));
+  $("duelVerdict").hidden = !duel;
+  if (!duel) return;
+  const [mine, theirs] = duel.rows.map((row) => row.total);
+  const gap = formatNumber(Math.abs(theirs - mine));
+  $("duelVerdict").textContent =
+    mine === theirs ? "Dead even." : mine < theirs ? `Your gun wins by ${gap} s.` : `${duel.opponent.hero}'s gun wins by ${gap} s.`;
 }
 
 const openRows = new Set(); // remember which traces are open between updates
@@ -365,6 +396,14 @@ async function start() {
 
   $("heroSearch").addEventListener("input", (event) => renderHeroGrid(event.target.value));
   $("levelInput").addEventListener("input", (event) => setLevel(Number(event.target.value)));
+  $("duelSet").addEventListener("click", () => {
+    state.opponent = { hero: state.hero.name, level: state.level, items: [...state.items] };
+    refreshStats();
+  });
+  $("duelClear").addEventListener("click", () => {
+    state.opponent = null;
+    refreshStats();
+  });
   $("clearBuild").addEventListener("click", () => {
     state.items = [];
     renderBuild();
@@ -391,6 +430,8 @@ function applyHash() {
   const saved = readHash();
   const byName = new Map(state.catalog.items.map((item) => [item.name, item]));
   state.items = saved.items.filter((name) => byName.has(name));
+  const vs = saved.opponent;
+  state.opponent = vs && state.catalog.heroes.some((h) => h.name === vs.hero) ? { ...vs, items: vs.items.filter((name) => byName.has(name)) } : null;
   renderBuild();
   const hero = state.catalog.heroes.find((h) => h.name === saved.hero) ?? state.hero ?? state.catalog.heroes[0];
   selectHero(hero, { refresh: false });
