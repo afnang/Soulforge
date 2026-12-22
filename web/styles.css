@@ -762,6 +762,9 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .duel .duelVerdict { margin: 4px 0 6px; color: var(--accent); font-weight: 600; }
+.duelSettings { margin: 6px 0 10px; color: var(--colorTextMuted); font-size: 12px; }
+.duelSettings label { display: flex; justify-content: space-between; margin-top: 8px; }
+.duelSettings output { color: var(--colorText); font-weight: 600; font-variant-numeric: tabular-nums; }
 .duel .duelButtons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
 
 .gunNote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--colorLine); }

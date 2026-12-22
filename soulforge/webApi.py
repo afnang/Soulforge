@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from soulforge.gunStats import BULLET_DAMAGE_FROM_LEVEL, GunSheet, GunStat, calculateGun, timeToKill
+from soulforge.gunStats import BULLET_DAMAGE_FROM_LEVEL, GunSheet, GunStat, calculateGun, reachMetres, timeToKill
 from soulforge.models import GameData, Hero, ShopItem
 from soulforge.statCalculator import StatLine, StatSheet, calculateStats
 
@@ -183,15 +183,22 @@ def _gunSection(gun: GunSheet) -> dict[str, Any]:
     return {"name": gun.gunName, "rows": rows, "notes": gun.notes}
 
 
-def _duel(gameData: GameData, sheet: StatSheet, gun: GunSheet, opponent: tuple) -> dict[str, Any]:
+def _duel(
+    gameData: GameData, sheet: StatSheet, gun: GunSheet, opponent: tuple, distance: int, headshots: int
+) -> dict[str, Any]:
     theirSheet = calculateStats(gameData, *opponent)
     theirGun = calculateGun(gameData, theirSheet)
     them = theirSheet.hero
     return {
         "opponent": {"hero": them, "level": theirSheet.level, "items": theirSheet.items},
         "rows": [
-            {**_gunRow(timeToKill(gun, theirSheet), name=f"You kill {them}"), "key": "youKill"},
-            {**_gunRow(timeToKill(theirGun, sheet), name=f"{them} kills you"), "key": "theyKill"},
+            {**_gunRow(timeToKill(gun, theirSheet, distance, headshots), name=f"You kill {them}"), "key": "youKill"},
+            {**_gunRow(timeToKill(theirGun, sheet, distance, headshots), name=f"{them} kills you"), "key": "theyKill"},
+        ],
+        "notes": [
+            f"{who} bullets are listed as reaching about {reachMetres(g.weapon):.0f} m, so they may not hit at {distance} m."
+            for who, g in (("Your", gun), (f"{them}'s", theirGun))
+            if distance > reachMetres(g.weapon)
         ],
     }
 
@@ -203,6 +210,8 @@ def buildStatSheet(
     itemNames: list[str],
     opponent: tuple | None = None,  # (hero, level, items[, switched-on bonus ids])
     switchedOn: list[str] | None = None,
+    distance: int = 0,  # metres, for the duel
+    headshots: int = 0,  # % of shots, for the duel
 ) -> dict[str, Any]:
     sheet: StatSheet = calculateStats(gameData, heroName, level, itemNames, switchedOn)
     gun = calculateGun(gameData, sheet)
@@ -229,7 +238,7 @@ def buildStatSheet(
         "totalCost": sum(gameData.shopItem(name).cost for name in sheet.items),
         "headline": headline,
         "gun": _gunSection(gun),
-        "duel": _duel(gameData, sheet, gun, opponent) if opponent else None,
+        "duel": _duel(gameData, sheet, gun, opponent, distance, headshots) if opponent else None,
         "groups": groups,
         "others": others,
         "skipped": [s.model_dump() for s in sheet.skipped],
