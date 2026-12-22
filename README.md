@@ -19,6 +19,9 @@ where every number came from**, so you never have to take it on trust.
 - Add items and see what they change.
 - See which item bonuses were left out because they only work some of the
   time (for example, "only against NPCs").
+  Tick one to count it anyway, for example while an active item is running.
+- See your gun's damage per second, and race two builds in a duel: how many
+  seconds each gun takes to kill the other.
 
 ---
 

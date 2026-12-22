@@ -74,3 +74,19 @@ def testItemListedTwiceIsRejected(gameData):
     # Counting it twice would give Haze 695 + 210 + 210 health.
     with pytest.raises(ValueError, match="Extra Health is listed more than once"):
         calculateStats(gameData, "Haze", itemNames=["Extra Health", "Extra Health"])
+
+
+def testSwitchingOnASometimesBonusCountsIt(gameData):
+    # Improved Spirit's +75 health is "unclassified", so it is left out unless switched on.
+    off = calculateStats(gameData, "Haze", 1, ["Improved Spirit"])
+    on = calculateStats(gameData, "Haze", 1, ["Improved Spirit"], ["Improved Spirit: BonusHealth"])
+    assert on.get("EMaxHealth") == off.get("EMaxHealth") + 75
+    bonus = next(s for s in on.skipped if s.id == "Improved Spirit: BonusHealth")
+    assert bonus.switchedOn  # still listed, so the page can untick it
+
+
+def testBadSwitchesAreRefused(gameData):
+    with pytest.raises(ValueError, match="isn't a 'sometimes' bonus"):
+        calculateStats(gameData, "Haze", 1, [], ["Improved Spirit: BonusHealth"])  # item not in build
+    with pytest.raises(ValueError, match="changes the enemy"):
+        calculateStats(gameData, "Haze", 1, ["Suppressor"], ["Suppressor: FireRateSlow"])

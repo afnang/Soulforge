@@ -8,7 +8,8 @@ const state = {
   hero: null,
   level: 1,
   items: [],
-  opponent: null, // { hero, level, items } for the duel, or null
+  on: [], // "sometimes" bonuses switched on, as "Item: Property"
+  opponent: null, // { hero, level, items, on } for the duel, or null
   slot: "weapon",
   requestId: 0,
 };
@@ -51,11 +52,15 @@ function readHash() {
     hero: params.get("hero"),
     level: Number(params.get("level")) || 1,
     items: params.getAll("item"),
+    on: params.getAll("on"),
     opponent: params.get("vsHero")
-      ? { hero: params.get("vsHero"), level: Number(params.get("vsLevel")) || 1, items: params.getAll("vsItem") }
+      ? { hero: params.get("vsHero"), level: Number(params.get("vsLevel")) || 1, items: params.getAll("vsItem"), on: params.getAll("vsOn") }
       : null,
   };
 }
+
+// Only switched-on bonuses whose item is still in the build (ids are "Item: Property").
+const onFor = (items, on) => on.filter((id) => items.some((name) => id.startsWith(name + ": ")));
 
 // The build (and opponent, if any) as address-bar / request parameters.
 function buildParams() {
@@ -63,10 +68,12 @@ function buildParams() {
   if (state.hero) params.set("hero", state.hero.name);
   params.set("level", state.level);
   state.items.forEach((name) => params.append("item", name));
+  onFor(state.items, state.on).forEach((id) => params.append("on", id));
   if (state.opponent) {
     params.set("vsHero", state.opponent.hero);
     params.set("vsLevel", state.opponent.level);
     state.opponent.items.forEach((name) => params.append("vsItem", name));
+    onFor(state.opponent.items, state.opponent.on).forEach((id) => params.append("vsOn", id));
   }
   return params;
 }
@@ -311,12 +318,30 @@ function renderStats(data) {
 
   $("skippedList").replaceChildren(
     ...data.skipped.map((s) =>
-      el("li", {}, el("strong", { text: s.item }), ` ${signed(s.value)} `, s.property.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(), " ", el("span", { class: "why", text: `· ${s.reason}` })),
+      el(
+        "li",
+        {},
+        el(
+          "label",
+          { title: s.affectsEnemy ? "This changes the other hero, so it can't be counted for you" : "Count this bonus" },
+          el("input", { type: "checkbox", checked: s.switchedOn, disabled: s.affectsEnemy, onchange: () => toggleOn(s.id) }),
+          el("strong", { text: s.item }),
+          ` ${signed(s.value)} `,
+          s.property.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(),
+          " ",
+          el("span", { class: "why", text: `· ${s.affectsEnemy ? "affects the enemy" : s.reason}` }),
+        ),
+      ),
     ),
   );
   $("skippedBox").hidden = data.skipped.length === 0;
 
   $("notModelled").replaceChildren(...data.notModelled.map((note) => el("li", { text: note })));
+}
+
+function toggleOn(id) {
+  state.on = state.on.includes(id) ? state.on.filter((x) => x !== id) : [...state.on, id];
+  refreshStats();
 }
 
 function renderDuel(duel) {
@@ -397,7 +422,7 @@ async function start() {
   $("heroSearch").addEventListener("input", (event) => renderHeroGrid(event.target.value));
   $("levelInput").addEventListener("input", (event) => setLevel(Number(event.target.value)));
   $("duelSet").addEventListener("click", () => {
-    state.opponent = { hero: state.hero.name, level: state.level, items: [...state.items] };
+    state.opponent = { hero: state.hero.name, level: state.level, items: [...state.items], on: onFor(state.items, state.on) };
     refreshStats();
   });
   $("duelClear").addEventListener("click", () => {
@@ -430,6 +455,7 @@ function applyHash() {
   const saved = readHash();
   const byName = new Map(state.catalog.items.map((item) => [item.name, item]));
   state.items = saved.items.filter((name) => byName.has(name));
+  state.on = saved.on;
   const vs = saved.opponent;
   state.opponent = vs && state.catalog.heroes.some((h) => h.name === vs.hero) ? { ...vs, items: vs.items.filter((name) => byName.has(name)) } : null;
   renderBuild();
