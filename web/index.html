@@ -101,7 +101,14 @@
         <h3 class="statGroupTitle" id="duelTitle">Duel<span class="gunName" id="duelVs"></span></h3>
         <p class="hint" id="duelHint">Save this build as the opponent, then change your build to see whose gun wins.</p>
         <p class="duelVerdict" id="duelVerdict" hidden></p>
+        <div class="duelSettings" id="duelSettings" hidden>
+          <label for="distanceInput">Distance <output id="distanceValue" for="distanceInput">0 m</output></label>
+          <input id="distanceInput" type="range" min="0" max="65" value="0" step="1">
+          <label for="headshotsInput">Headshots, both sides <output id="headshotsValue" for="headshotsInput">0%</output></label>
+          <input id="headshotsInput" type="range" min="0" max="100" value="0" step="5">
+        </div>
         <div id="duelRows"></div>
+        <div id="duelNotes"></div>
         <div class="duelButtons">
           <button class="textButton" id="duelSet" type="button">Set this build as opponent</button>
           <button class="textButton" id="duelClear" type="button" hidden>Remove opponent</button>

@@ -47,7 +47,11 @@ class SoulforgeHandler(SimpleHTTPRequestHandler):
             if query.get("vsHero"):
                 vsLevel = int(query.get("vsLevel", ["1"])[0])
                 opponent = (query["vsHero"][0], vsLevel, query.get("vsItem", []), query.get("vsOn", []))
-            sheet = buildStatSheet(self.gameData, hero, level, items, opponent, query.get("on", []))
+            distance = int(query.get("distance", ["0"])[0])
+            headshots = int(query.get("headshots", ["0"])[0])
+            sheet = buildStatSheet(
+                self.gameData, hero, level, items, opponent, query.get("on", []), distance, headshots
+            )
         except (KeyError, ValueError) as error:
             self._sendError(400, error.args[0] if error.args else str(error))
             return
