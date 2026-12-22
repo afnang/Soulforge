@@ -22,7 +22,9 @@ def testEveryHerosBaseGunMatchesTheDataSource(gameData):
         assert gun.get("shotsPerSecond") == pytest.approx(info.shotsPerSecond), hero.name
         assert gun.get("damagePerSecond") == pytest.approx(info.damagePerSecond), hero.name
         assert gun.get("damagePerMagazine") == pytest.approx(info.damagePerMagazine), hero.name
-        assert all(stat.label == "extracted" for stat in gun.stats.values()), hero.name
+        # One-bullet-at-a-time reloads use our own rule, so only that line may be estimated.
+        estimated = [key for key, stat in gun.stats.items() if stat.label == "estimated"]
+        assert estimated == (["reloadTime"] if info.reloadSingleBullets else []), hero.name
 
 
 def testHazeBaseGun(gameData):
@@ -61,6 +63,14 @@ def testShotgunCountsEveryPellet(gameData):
     assert gun.get("damagePerSecond") == pytest.approx(
         gun.get("bulletDamage") * pellets * gun.get("shotsPerSecond")
     )
+
+
+def testOneBulletReloadFillsTheWholeMagazine(gameData):
+    # Abrams: 0.705 s to start, then 0.3525 s per shell, 9 shells. Extended Magazine (+30%) -> 11 whole shells.
+    assert gunFor(gameData, "Abrams").get("reloadTime") == pytest.approx(0.705 + 9 * 0.3525)
+    assert gunFor(gameData, "Abrams", 1, ["Extended Magazine"]).get("reloadTime") == pytest.approx(0.705 + 11 * 0.3525)
+    # Silver: 0.5 s to start, then 0.3 s per bullet, 7 bullets.
+    assert gunFor(gameData, "Silver").get("reloadTime") == pytest.approx(0.5 + 7 * 0.3)
 
 
 def testSpecialGunsGetANote(gameData):
