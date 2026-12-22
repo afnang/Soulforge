@@ -882,6 +882,9 @@ input[type="range"]::-moz-range-thumb {
 .skipped li { padding: 3px 0; color: var(--colorTextMuted); }
 .skipped li strong { color: var(--colorText); font-weight: 500; }
 .skipped li .why { color: var(--colorTextFaint); }
+.skipped li label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; cursor: pointer; }
+.skipped li input { margin: 0 4px 0 0; accent-color: var(--colorGold); align-self: center; }
+.skipped li input:disabled + strong { opacity: 0.6; }
 
 /* ------------------------------------------------------------ loading, errors, footer */
 

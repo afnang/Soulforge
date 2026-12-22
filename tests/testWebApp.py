@@ -103,7 +103,8 @@ def testServerGivesTheDuel(serverUrl):
 @pytest.mark.parametrize(
     "query",
     ["hero=Nobody", "hero=Haze&level=99", "hero=Haze&level=abc", "hero=Haze&item=Not%20An%20Item",
-     "hero=Haze&item=Extra%20Health&item=Extra%20Health", "hero=Haze&vsHero=Nobody", "hero=Haze&vsHero=Abrams&vsLevel=abc"],
+     "hero=Haze&item=Extra%20Health&item=Extra%20Health", "hero=Haze&vsHero=Nobody", "hero=Haze&vsHero=Abrams&vsLevel=abc",
+     "hero=Haze&on=Improved%20Spirit:%20BonusHealth"],
 )
 def testServerExplainsBadRequests(serverUrl, query):
     status, _, body = getUrl(serverUrl + "/api/stats?" + query)
@@ -144,3 +145,19 @@ def testDuelShowsBothTimesToKill(gameData):
     assert [row["name"] for row in duel["rows"]] == ["You kill Abrams", "Abrams kills you"]
     assert all(row["total"] > 0 and row["label"] == "estimated" for row in duel["rows"])
     assert buildStatSheet(gameData, "Haze", 1, [])["duel"] is None
+
+
+def testSwitchedOnBonusesReachThePageAndTheDuel(gameData):
+    on = ["Improved Spirit: BonusHealth"]
+    sheet = buildStatSheet(gameData, "Haze", 1, ["Improved Spirit"], switchedOn=on)
+    assert sheet["headline"][0]["total"] == 695 + 75
+    assert next(s for s in sheet["skipped"] if s["id"] == on[0])["switchedOn"] is True
+    # The opponent's switched-on bonuses count too: more health, longer to kill.
+    plain = buildStatSheet(gameData, "Haze", 1, [], opponent=("Abrams", 1, ["Improved Spirit"]))
+    boosted = buildStatSheet(gameData, "Haze", 1, [], opponent=("Abrams", 1, ["Improved Spirit"], on))
+    assert boosted["duel"]["rows"][0]["total"] > plain["duel"]["rows"][0]["total"]
+
+
+def testServerCountsSwitchedOnBonuses(serverUrl):
+    _, _, body = getUrl(serverUrl + "/api/stats?hero=Haze&item=Improved%20Spirit&on=Improved%20Spirit:%20BonusHealth")
+    assert json.loads(body)["headline"][0]["total"] == 770

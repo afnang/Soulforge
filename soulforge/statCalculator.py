@@ -13,7 +13,9 @@ The RULES we add (these make a total "estimated" until checked in-game):
   game data does not spell this link out; we matched them by name.
 - Contributions to one stat are added together (simple sum).
 - Only "always" item bonuses are applied. Conditional and unclassified ones
-  are listed in `skipped` so you can see what was left out.
+  are listed in `skipped` so you can see what was left out. You can switch
+  one on (by its id, "Item: Property") to count it, e.g. while an active
+  item is running. Bonuses that change the ENEMY can't be switched on.
 
 Not modelled yet (listed in every result's `notModelled`): shop-spend
 bonuses (cost_bonuses), hero scaling_stats, percent bonuses on other stats,
@@ -84,6 +86,9 @@ class StatLine(BaseModel):
 class SkippedBonus(BaseModel):
     model_config = ConfigDict(frozen=True)
 
+    id: str  # "Item: Property", used to switch it on
+    switchedOn: bool = False  # True: you chose to count it, so it IS in the stats
+    affectsEnemy: bool = False  # changes the other hero, so it can't be switched on here
     item: str
     property: str
     modifier: str
@@ -126,9 +131,10 @@ class StatSheet(BaseModel):
                 via = f" ({c.modifier})" if c.modifier and c.modifier != name else ""
                 out.append(f"    {c.value:+g}  {c.label}  {c.source}{via}")
         if self.skipped:
-            out += ["", "Skipped item bonuses (not always-on):"]
+            out += ["", "Bonuses that only work some of the time:"]
             for s in self.skipped:
-                out.append(f"    {s.item} - {s.property} {s.value:+g} ({s.modifier}): {s.reason}")
+                state = "  [switched on]" if s.switchedOn else ""
+                out.append(f"    {s.item} - {s.property} {s.value:+g} ({s.modifier}): {s.reason}{state}")
         out += ["", "Not modelled yet:"] + [f"    - {n}" for n in self.notModelled]
         return "\n".join(out)
 
@@ -137,10 +143,15 @@ SKIP_REASONS: dict[BonusKind, str] = {
     "conditional": "only applies in some situations",
     "unclassified": "data doesn't say whether it is always on",
 }
+ENEMY_FLAG = "ConditionallyEnemyApplied"
 
 
 def calculateStats(
-    gameData: GameData, heroName: str, level: int = 1, itemNames: list[str] | None = None
+    gameData: GameData,
+    heroName: str,
+    level: int = 1,
+    itemNames: list[str] | None = None,
+    switchedOn: list[str] | None = None,  # ids of "sometimes" bonuses to count anyway
 ) -> StatSheet:
     hero: Hero = gameData.hero(heroName)
     itemNames = itemNames or []
@@ -171,15 +182,26 @@ def calculateStats(
                     ),
                 )
 
-    # 3. Item bonuses: only always-on ones are applied.
+    # 3. Item bonuses: always-on ones, plus "sometimes" ones you switched on.
+    wanted = set(switchedOn or [])
     skipped: list[SkippedBonus] = []
     for item in items:
         for propName, prop in item.statBonuses().items():
             modifier = prop.providedPropertyType or ""
             value = prop.number or 0.0
+            source = f"{item.name} - {propName}"
             if prop.bonusKind != "always":
+                bonusId = f"{item.name}: {propName}"
+                affectsEnemy = ENEMY_FLAG in (prop.usageFlags or [])
+                isOn = bonusId in wanted
+                wanted.discard(bonusId)
+                if isOn and affectsEnemy:
+                    raise ValueError(f"{bonusId} changes the enemy, so it can't be switched on for you")
                 skipped.append(
                     SkippedBonus(
+                        id=bonusId,
+                        switchedOn=isOn,
+                        affectsEnemy=affectsEnemy,
                         item=item.name,
                         property=propName,
                         modifier=modifier,
@@ -188,11 +210,12 @@ def calculateStats(
                         reason=prop.conditional or SKIP_REASONS[prop.bonusKind],
                     )
                 )
-                continue
-            add(
-                STAT_LINKS.get(modifier, modifier),
-                Contribution(value=value, source=f"{item.name} - {propName}", modifier=modifier),
-            )
+                if not isOn:
+                    continue
+                source += " (switched on)"
+            add(STAT_LINKS.get(modifier, modifier), Contribution(value=value, source=source, modifier=modifier))
+    if wanted:
+        raise ValueError(f"{sorted(wanted)[0]} isn't a 'sometimes' bonus of an item in this build")
 
     return StatSheet(
         hero=hero.name,

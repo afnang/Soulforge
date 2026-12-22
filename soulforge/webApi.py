@@ -183,7 +183,7 @@ def _gunSection(gun: GunSheet) -> dict[str, Any]:
     return {"name": gun.gunName, "rows": rows, "notes": gun.notes}
 
 
-def _duel(gameData: GameData, sheet: StatSheet, gun: GunSheet, opponent: tuple[str, int, list[str]]) -> dict[str, Any]:
+def _duel(gameData: GameData, sheet: StatSheet, gun: GunSheet, opponent: tuple) -> dict[str, Any]:
     theirSheet = calculateStats(gameData, *opponent)
     theirGun = calculateGun(gameData, theirSheet)
     them = theirSheet.hero
@@ -201,9 +201,10 @@ def buildStatSheet(
     heroName: str,
     level: int,
     itemNames: list[str],
-    opponent: tuple[str, int, list[str]] | None = None,  # (hero, level, items)
+    opponent: tuple | None = None,  # (hero, level, items[, switched-on bonus ids])
+    switchedOn: list[str] | None = None,
 ) -> dict[str, Any]:
-    sheet: StatSheet = calculateStats(gameData, heroName, level, itemNames)
+    sheet: StatSheet = calculateStats(gameData, heroName, level, itemNames, switchedOn)
     gun = calculateGun(gameData, sheet)
     hero = gameData.hero(heroName)
     shown: set[str] = set()
