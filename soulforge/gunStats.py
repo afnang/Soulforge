@@ -17,6 +17,8 @@ Our rules (assumptions until checked in-game):
   divided by (time between bursts + shots in a burst x time between them in
   the burst), the same way the data source counts it. Fire rate % multiplies it.
 - Magazine = magazine size x (1 + ammo % / 100), not rounded (rounding unknown).
+- Guns that reload one bullet at a time (reload_single_bullets): a full reload
+  = initial delay + whole bullets in the magazine x reload_duration (per bullet).
 - Time to kill (one gun against one build, every bullet hitting the body):
   damage per shot is cut by the target's bullet resist %, the first shot is
   fired at 0 s, and each reload takes the listed reload time. Only whole
@@ -47,7 +49,7 @@ GUN_NOT_MODELLED = [
 SPECIAL_GUN_NOTES = {
     "spinsUp": "This gun speeds up while you hold the trigger. Soulforge uses its listed fire rate.",
     "isSemiAuto": "This gun is semi-automatic: real fire rate depends on how fast you click.",
-    "reloadSingleBullets": "This gun reloads one bullet at a time. Reload time is shown as listed.",
+    "reloadSingleBullets": "This gun reloads one bullet at a time. Reload time is for refilling an empty magazine.",
 }
 
 
@@ -190,7 +192,21 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
     )
 
     # Reload time (reload bonuses not applied: see GUN_NOT_MODELLED)
-    if info.reloadDuration is not None:
+    if info.reloadSingleBullets and info.reloadDuration is not None:
+        delay = info.reloadSingleBulletsInitialDelay or 0.0
+        shells = math.floor(magazine)
+        put(
+            "reloadTime",
+            delay + shells * info.reloadDuration,
+            f"{delay:g} s to start + {shells} bullets x {info.reloadDuration:g} s each",
+            [
+                gunNumber("reload_single_bullets_initial_delay", delay),
+                Contribution(value=shells, source="magazine (above, whole bullets)", label=stats["magazine"].label),
+                gunNumber("reload_duration (per bullet)", info.reloadDuration),
+            ],
+            True,  # our reading of the two fields, not checked in-game
+        )
+    elif info.reloadDuration is not None:
         put(
             "reloadTime",
             info.reloadDuration,
