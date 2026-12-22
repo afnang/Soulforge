@@ -95,10 +95,15 @@ def testServerGivesStats(serverUrl):
     assert json.loads(body)["headline"][0]["total"] == 1220
 
 
+def testServerGivesTheDuel(serverUrl):
+    _, _, body = getUrl(serverUrl + "/api/stats?hero=Haze&vsHero=Abrams&vsLevel=5&vsItem=Extra%20Health")
+    assert json.loads(body)["duel"]["opponent"]["items"] == ["Extra Health"]
+
+
 @pytest.mark.parametrize(
     "query",
     ["hero=Nobody", "hero=Haze&level=99", "hero=Haze&level=abc", "hero=Haze&item=Not%20An%20Item",
-     "hero=Haze&item=Extra%20Health&item=Extra%20Health"],
+     "hero=Haze&item=Extra%20Health&item=Extra%20Health", "hero=Haze&vsHero=Nobody", "hero=Haze&vsHero=Abrams&vsLevel=abc"],
 )
 def testServerExplainsBadRequests(serverUrl, query):
     status, _, body = getUrl(serverUrl + "/api/stats?" + query)
@@ -130,3 +135,12 @@ def testGunRowsCarryLabelsToThePage(gameData):
     assert rows["reloadTime"]["label"] == "extracted"
     assert "MODIFIER_VALUE_BASE_BULLET_DAMAGE_FROM_LEVEL" not in [row["key"] for row in sheet["others"]]
     assert [row["key"] for row in sheet["headline"]][2] == "damagePerSecond"
+
+
+def testDuelShowsBothTimesToKill(gameData):
+    sheet = buildStatSheet(gameData, "Haze", 1, [], opponent=("Abrams", 1, ["Bullet Resilience"]))
+    duel = sheet["duel"]
+    assert duel["opponent"] == {"hero": "Abrams", "level": 1, "items": ["Bullet Resilience"]}
+    assert [row["name"] for row in duel["rows"]] == ["You kill Abrams", "Abrams kills you"]
+    assert all(row["total"] > 0 and row["label"] == "estimated" for row in duel["rows"])
+    assert buildStatSheet(gameData, "Haze", 1, [])["duel"] is None

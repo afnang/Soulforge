@@ -761,6 +761,9 @@ input[type="range"]::-moz-range-thumb {
   text-transform: none;
 }
 
+.duel .duelVerdict { margin: 4px 0 6px; color: var(--accent); font-weight: 600; }
+.duel .duelButtons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
+
 .gunNote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--colorLine); }
 
 .trace .formula { margin-bottom: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--colorLineSoft); }
