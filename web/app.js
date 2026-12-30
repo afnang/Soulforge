@@ -276,6 +276,40 @@ function renderBuild() {
   if (inspectedItem) inspect(inspectedItem);
 }
 
+// Asks Python for the build with the most gun damage, then swaps it in.
+async function findBuild() {
+  const button = $("findBuild");
+  const asked = buildParams().toString();
+  const params = new URLSearchParams({
+    hero: state.hero.name,
+    level: state.level,
+    budget: Math.floor(Number($("budgetInput").value)),
+  });
+  button.disabled = true;
+  button.textContent = "Searching…";
+  try {
+    const response = await fetch(`/api/bestBuild?${params}`);
+    const best = await response.json();
+    if (!response.ok) throw new Error(best.error || "Something went wrong");
+    if (asked !== buildParams().toString()) throw new Error("your build changed during the search, so it was left alone. Try again.");
+    state.items = best.items;
+    state.on = []; // the search leaves out "sometimes" bonuses
+    $("finderResult").replaceChildren(
+      `Best gun damage for ${formatNumber(best.budget)} souls (${best.hero}, level ${best.level}): ${formatNumber(best.damagePerSecond)} a second `,
+      el("span", { class: `badge ${best.label}`, text: best.label }),
+    );
+    $("finderResult").hidden = false;
+    $("finderLimits").replaceChildren(...best.limits.map((limit) => el("li", { text: limit })));
+    renderBuild();
+    refreshStats();
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Most gun damage";
+  }
+}
+
 // ------------------------------------------------------------ stats panel
 
 let refreshTimer;
@@ -489,6 +523,7 @@ async function start() {
     state.opponent = null;
     refreshStats();
   });
+  $("findBuild").addEventListener("click", findBuild);
   $("clearBuild").addEventListener("click", () => {
     state.items = [];
     renderBuild();

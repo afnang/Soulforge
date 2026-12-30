@@ -76,6 +76,15 @@
         </div>
         <ul class="buildList" id="buildList"></ul>
         <p class="emptyNote" id="buildEmpty">Click items below to add them.</p>
+        <div class="finder" role="group" aria-labelledby="finderTitle">
+          <span class="fieldLabel" id="finderTitle">Find a build</span>
+          <label for="budgetInput">Souls to spend</label>
+          <input id="budgetInput" type="number" min="800" max="100000" step="800" value="9600" inputmode="numeric">
+          <button class="finderButton" id="findBuild" type="button" aria-describedby="finderHint" title="Replaces your items">Most gun damage</button>
+          <p class="hint" id="finderHint">Replaces your items. Only looks at gun damage per second.</p>
+          <p class="finderResult" id="finderResult" hidden></p>
+          <ul class="hint finderLimits" id="finderLimits"></ul>
+        </div>
       </div>
 
       <div class="tierList" id="tierList" role="tabpanel"></div>

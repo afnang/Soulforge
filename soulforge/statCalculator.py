@@ -201,6 +201,11 @@ def baseHealth(hero: Hero, level: int) -> float:
     return starting + perLevel * hero.levelUpsReached(level)
 
 
+def spendingBonus(hero: Hero, category: str, spent: int) -> float:
+    """The highest soul-spending bonus reached in one shop category."""
+    return max((b.bonus for b in hero.costBonuses[category] if b.goldThreshold <= spent), default=0.0)
+
+
 def calculateStats(
     gameData: GameData,
     heroName: str,
@@ -287,7 +292,7 @@ def calculateStats(
     # 4. Soul-spending bonuses: the highest amount reached in each shop category.
     for category, stat in SPENDING_LINKS.items():
         spent = sum(i.cost for i in items if i.itemSlotType == category and i.itemTier != DRAFT_ONLY_TIER)
-        bonus = max((b.bonus for b in hero.costBonuses[category] if b.goldThreshold <= spent), default=0.0)
+        bonus = spendingBonus(hero, category, spent)
         if not bonus:
             continue
         source = f"{spent:,} souls spent on {category} items"
