@@ -7,6 +7,7 @@ Where the numbers come from (all "extracted" from game data):
 - the hero's starting_stats              (e.g. EMaxHealth 695)
 - standard level-up upgrades x level-ups (e.g. +35 health per level-up)
 - always-on item bonuses                 (e.g. Extra Health: +210)
+- soul-spending bonus amounts            (cost_bonuses, e.g. 800 souls: 9)
 
 The RULES we add (these make a total "estimated" until checked in-game):
 - STAT_LINKS below: which MODIFIER_VALUE_* adds into which hero stat. The
@@ -16,10 +17,22 @@ The RULES we add (these make a total "estimated" until checked in-game):
   are listed in `skipped` so you can see what was left out. You can switch
   one on (by its id, "Item: Property") to count it, e.g. while an active
   item is running. Bonuses that change the ENEMY can't be switched on.
+- Soul-spending bonuses: the data gives the amounts but not the stat. Weapon
+  items raise weapon damage %, vitality items raise health by a % of base
+  health, and spirit items raise spirit power (a flat amount).
+  Source: https://deadlock.wiki/Items (its table matches our data exactly).
+- The amounts are running totals, so only the highest one reached counts.
+  Source: the "Accumulative" column of the same table.
+- Base health = starting health + level-ups. Health from items is not part of it.
+  Source: https://deadlock.wiki/Health
+- Souls spent = the full cost of each listed item. Tier 5 items don't count:
+  players get them from the Street Brawl draft instead of buying them.
+  Source: https://games.gg/deadlock/guides/deadlock-street-brawl-legendary-items/
+- Weapon damage % from spending is added to weapon damage % from items (our
+  simple sum again; we found no source for how the two combine).
 
-Not modelled yet (listed in every result's `notModelled`): shop-spend
-bonuses (cost_bonuses), hero scaling_stats, percent bonuses on other stats,
-and how resistances stack.
+Not modelled yet (listed in every result's `notModelled`): hero
+scaling_stats, percent bonuses on other stats, and how resistances stack.
 """
 
 from __future__ import annotations
@@ -44,8 +57,16 @@ STAT_LINKS: dict[str, str] = {
     "MODIFIER_VALUE_STAMINA": "EStamina",
 }
 
+# OUR rule: which stat each shop category's soul-spending bonus raises (sources in the notes at the top).
+SPENDING_LINKS: dict[str, str] = {
+    "weapon": "MODIFIER_VALUE_WEAPON_DAMAGE_INCREASE",
+    "vitality": "EMaxHealth",  # the bonus is a % of base health
+    "spirit": "ETechPower",
+}
+DRAFT_ONLY_TIER = 5  # Street Brawl items: drafted, not bought
+
 NOT_MODELLED = [
-    "shop-spend bonuses (hero cost_bonuses): the data gives amounts per category, not which stat they change",
+    "soul-spending bonuses from tier 5 items: they are drafted in Street Brawl, not bought, so they count as 0 souls",
     "hero scaling_stats (e.g. EClipSize scaling with ETechPower)",
     "percent bonuses that change another stat (e.g. MODIFIER_VALUE_HEALTH_MAX_PERCENT) are shown on their own line",
     "how resistances stack: their lines are plain sums",
@@ -182,6 +203,9 @@ def calculateStats(
                     ),
                 )
 
+    # Base health: starting health + level-ups, before any items.
+    baseHealth = sum(c.value for c in lines.get("EMaxHealth", []))
+
     # 3. Item bonuses: always-on ones, plus "sometimes" ones you switched on.
     wanted = set(switchedOn or [])
     skipped: list[SkippedBonus] = []
@@ -216,6 +240,18 @@ def calculateStats(
             add(STAT_LINKS.get(modifier, modifier), Contribution(value=value, source=source, modifier=modifier))
     if wanted:
         raise ValueError(f"{sorted(wanted)[0]} isn't a 'sometimes' bonus of an item in this build")
+
+    # 4. Soul-spending bonuses: the highest amount reached in each shop category.
+    for category, stat in SPENDING_LINKS.items():
+        spent = sum(i.cost for i in items if i.itemSlotType == category and i.itemTier != DRAFT_ONLY_TIER)
+        bonus = max((b.bonus for b in hero.costBonuses[category] if b.goldThreshold <= spent), default=0.0)
+        if not bonus:
+            continue
+        source = f"{spent:,} souls spent on {category} items"
+        if category == "vitality":
+            source += f": {bonus:g}% of {baseHealth:g} base health"
+            bonus = baseHealth * bonus / 100
+        add(stat, Contribution(value=bonus, source=source, label="estimated"))
 
     return StatSheet(
         hero=hero.name,

@@ -382,7 +382,7 @@ const openRows = new Set(); // remember which traces are open between updates
 // Gun rows multiply their inputs, so they show the sum first and plain numbers (no + signs).
 function statRow(row) {
   const isGun = Boolean(row.formula);
-  const changed = isGun ? row.label === "estimated" : row.contributions.some((c) => c.modifier);
+  const changed = isGun ? row.label === "estimated" : row.contributions.some((c) => c.modifier || c.label === "estimated");
   const details = el(
     "details",
     {

@@ -39,8 +39,9 @@ def testHazeBaseGun(gameData):
 
 def testLevelsAndItemsChangeTheGun(gameData):
     # Level 10 = 9 level-ups. Extended Magazine: +8% weapon damage, +30% ammo. Rapid Rounds: +9% fire rate.
+    # Both are weapon items: 1,600 souls spent gives another +12% weapon damage.
     gun = gunFor(gameData, "Haze", 10, ["Extended Magazine", "Rapid Rounds"])
-    bullet = (5.26 + 0.143 * 9) * 1.08
+    bullet = (5.26 + 0.143 * 9) * 1.20
     shots = (1 / 0.105) * 1.09
     assert gun.get("bulletDamage") == pytest.approx(bullet)
     assert gun.get("shotsPerSecond") == pytest.approx(shots)
@@ -51,8 +52,9 @@ def testLevelsAndItemsChangeTheGun(gameData):
 
 
 def testFormulaShowsTheRealNumbers(gameData):
+    # 8% from the item + 9% for spending 800 souls on weapon items.
     formula = gunFor(gameData, "Haze", 10, ["Extended Magazine"]).stats["bulletDamage"].formula
-    assert formula == "(5.26 base + 1.287 from levels) x (1 + 8% weapon damage)"
+    assert formula == "(5.26 base + 1.287 from levels) x (1 + 17% weapon damage)"
 
 
 def testShotgunCountsEveryPellet(gameData):
@@ -89,10 +91,11 @@ def testTimeToKillCountsShotsAndReloads(gameData):
 
 def testBulletResistSlowsTheKill(gameData):
     # Bullet Resilience: +35% bullet resist, so each shot does 65% damage.
+    # Its 3,200 souls also give 20% of 760 base health: 912 / 3.419 = 267 shots.
     haze = gunFor(gameData, "Haze")
     plain = timeToKill(haze, calculateStats(gameData, "Abrams"))
     tough = timeToKill(haze, calculateStats(gameData, "Abrams", 1, ["Bullet Resilience"]))
-    assert tough.formula.startswith("223 shots of 3.419 damage (35% bullet resist)")
+    assert tough.formula.startswith("267 shots of 3.419 damage (35% bullet resist)")
     assert tough.value > plain.value
 
 
