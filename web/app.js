@@ -317,6 +317,16 @@ function renderStats(data) {
         group.rows.map(statRow),
       ),
     ),
+    el(
+      "section",
+      { class: "statGroup", "data-theme": "spirit" },
+      el("h3", { class: "statGroupTitle", text: "Abilities" }),
+      data.abilities.flatMap((ability) => [
+        el("h4", { class: "abilityName", text: ability.name }),
+        ...ability.rows.map(statRow),
+        ...ability.notes.map((note) => el("p", { class: "hint gunNote", text: note })),
+      ]),
+    ),
   );
 
   $("otherStats").replaceChildren(...data.others.map(statRow));

@@ -767,6 +767,7 @@ input[type="range"]::-moz-range-thumb {
 .duelSettings output { color: var(--colorText); font-weight: 600; font-variant-numeric: tabular-nums; }
 .duel .duelButtons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
 
+.abilityName { margin: 12px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent); }
 .gunNote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--colorLine); }
 
 .trace .formula { margin-bottom: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--colorLineSoft); }
