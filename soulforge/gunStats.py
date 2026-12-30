@@ -29,6 +29,10 @@ Our rules (assumptions until checked in-game):
   crit_damage_received_scale shrinks only the extra part, or a headshot on
   Seven (0.45) would hurt less than a body shot. A headshot % is averaged
   over every shot, so there is no luck involved.
+- Fire rate slows (duel only): the target's switched-on slows work for the
+  whole duel. Slows add up and are taken off the attacker's fire rate bonus:
+  base shots per second x (1 + (fire rate % - slow %) / 100). The data doesn't
+  say how they combine, so we add them like other bonuses. Reload time is unchanged.
 """
 
 from __future__ import annotations
@@ -262,6 +266,18 @@ def timeToKill(attacker: GunSheet, defender: StatSheet, distance: float = 0, hea
     bullet = attacker.stats["bulletDamage"]
     pellets = attacker.get("bulletsPerShot")
     rate = attacker.get("shotsPerSecond")
+    slow = sum(c.value for c in defender.enemySlows)
+    rateText, slowInputs = "shots per second", []
+    if slow:
+        baseRate = _baseShotsPerSecond(attacker.weapon)[0]
+        rate -= baseRate * slow / 100  # same as taking the slow off the fire rate bonus
+        if rate <= 0:
+            raise ValueError(f"{defender.hero}'s {slow:g}% fire rate slow stops {attacker.gunName} from firing")
+        rateText += f" (after {slow:g}% fire rate slow)"
+        slowInputs = [
+            Contribution(value=baseRate, source=f"{attacker.gunName} shots per second before any bonus or slow"),
+            *defender.enemySlows,
+        ]
     reload = attacker.get("reloadTime")
     weapon = attacker.weapon
     left = damageAtDistance(weapon, distance)
@@ -302,16 +318,17 @@ def timeToKill(attacker: GunSheet, defender: StatSheet, distance: float = 0, hea
         label="estimated",
         formula=(
             f"{shots} shots of {perShot:.4g} damage ({', '.join(cuts)}) for {health:g} health: "
-            f"({shots} - 1) / {rate:.4g} shots per second + {reloads} reloads x {reload:g} s"
+            f"({shots} - 1) / {rate:.4g} {rateText} + {reloads} reloads x {reload:g} s"
         ),
         inputs=[
             Contribution(value=bullet.value, source=f"{attacker.gunName} bullet damage", label=bullet.label),
             Contribution(value=pellets, source=f"{attacker.gunName} bullets per shot"),
-            Contribution(value=rate, source=f"{attacker.gunName} shots per second", label=attacker.stats["shotsPerSecond"].label),
+            Contribution(value=attacker.get("shotsPerSecond"), source=f"{attacker.gunName} shots per second", label=attacker.stats["shotsPerSecond"].label),
             Contribution(value=magazine, source=f"{attacker.gunName} magazine (whole shots)", label=attacker.stats["magazine"].label),
             Contribution(value=reload, source=f"{attacker.gunName} reload time"),
             fromLine("EMaxHealth", "max health"),
             fromLine(BULLET_RESIST, "bullet resist %"),
             *extraInputs,
+            *slowInputs,
         ],
     )
