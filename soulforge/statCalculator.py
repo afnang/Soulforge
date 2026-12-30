@@ -95,7 +95,7 @@ NOT_MODELLED = [
     "soul-spending bonuses from tier 5 items: they are drafted in Street Brawl, not bought, so they count as 0 souls",
     "percent bonuses that change another stat: only health, spirit power, stamina regen and gun ones are applied, the rest are shown on their own line",
     "how resistances stack: their lines are plain sums",
-    "item upgrade paths: a component item's stats are only counted if you list that item",
+    "item upgrade paths: a link or command that lists both an upgrade and an item it is built from counts both",
 ]
 
 
