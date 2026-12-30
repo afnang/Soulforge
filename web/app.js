@@ -374,7 +374,7 @@ function renderDuel(duel) {
   const gap = formatNumber(Math.abs(theirs - mine));
   $("duelVerdict").textContent =
     mine === theirs ? "Dead even." : mine < theirs ? `Your gun wins by ${gap} s.` : `${duel.opponent.hero}'s gun wins by ${gap} s.`;
-  if (duel.notes.length) $("duelVerdict").textContent += " Only if every bullet reaches, see below.";
+  if (duel.mayNotReach) $("duelVerdict").textContent += " Only if every bullet reaches, see below.";
 }
 
 const openRows = new Set(); // remember which traces are open between updates

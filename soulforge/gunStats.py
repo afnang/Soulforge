@@ -16,6 +16,10 @@ Our rules (assumptions until checked in-game):
 - Shots per second = 1 / time between shots; for burst guns, shots in a burst
   divided by (time between bursts + shots in a burst x time between them in
   the burst), the same way the data source counts it. Fire rate % multiplies it.
+- Guns that speed up while firing (spins_up): shots per second at full speed
+  = 1 / max_spin_cycle_time, and fire rate % multiplies it like the starting
+  speed. How fast the gun gets there (spin_increase_rate) is not explained in
+  the data, so the normal figures and the duel use the starting speed.
 - Magazine = magazine size x (1 + ammo % / 100), not rounded (rounding unknown).
 - Guns that reload one bullet at a time (reload_single_bullets): a full reload
   = initial delay + whole bullets in the magazine x reload_duration (per bullet).
@@ -56,7 +60,10 @@ GUN_NOT_MODELLED = [
 ]
 
 SPECIAL_GUN_NOTES = {
-    "spinsUp": "This gun speeds up while you hold the trigger. Soulforge uses its listed fire rate.",
+    "spinsUp": (
+        "This gun speeds up while you hold the trigger: its real speed is between its starting speed and its full speed. "
+        "The duel uses the slower starting speed, so its kill times for this gun are too long."
+    ),
     "isSemiAuto": "This gun is semi-automatic: real fire rate depends on how fast you click.",
     "reloadSingleBullets": "This gun reloads one bullet at a time. Reload time is for refilling an empty magazine.",
 }
@@ -176,6 +183,36 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
         ],
         damageChanged,
     )
+
+    # Full speed, for guns that speed up while firing
+    if info.spinsUp and info.maxSpinCycleTime:
+        # shortcut: one bullet per trigger cycle, right only while no spins-up gun fires bursts (a test checks this)
+        fullSpeed = 1 / info.maxSpinCycleTime * (1 + fireRatePercent / 100)
+        rateFormula = f"1 / {info.maxSpinCycleTime:g} s"
+        if fireRatePercent:
+            rateFormula = f"({rateFormula}) x (1 + {fireRatePercent:g}% fire rate)"
+        put(
+            "shotsPerSecondFullSpeed",
+            fullSpeed,
+            rateFormula,
+            [gunNumber("max_spin_cycle_time", info.maxSpinCycleTime)] + fireRateInputs,
+            bool(fireRatePercent),
+        )
+        put(
+            "damagePerSecondFullSpeed",
+            bulletDamage * pellets * fullSpeed,
+            f"{bulletDamage:.4g} bullet damage x {pellets} bullets per shot x {fullSpeed:.4g} shots per second at full speed",
+            [
+                Contribution(value=bulletDamage, source="bullet damage (above)", label=stats["bulletDamage"].label),
+                Contribution(value=pellets, source="bullets per shot (above)"),
+                Contribution(
+                    value=fullSpeed,
+                    source="shots per second at full speed (above)",
+                    label=stats["shotsPerSecondFullSpeed"].label,
+                ),
+            ],
+            damageChanged,
+        )
 
     # Magazine
     ammoPercent, ammoInputs = itemPercent(AMMO)
