@@ -532,6 +532,44 @@ input[type="range"]::-moz-range-thumb {
 
 .emptyNote { margin: 8px 0 0; color: var(--colorTextFaint); font-size: 12px; }
 
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--colorLineSoft);
+}
+
+.finder label { color: var(--colorTextMuted); font-size: 12px; }
+
+.finder input {
+  width: 100px;
+  padding: 6px 10px;
+  border: 1px solid var(--colorLineSoft);
+  border-radius: var(--radiusSmall);
+  background: var(--colorBgDeep);
+  font-size: 13px;
+}
+
+.finderButton {
+  padding: 6px 14px;
+  border: 1px solid var(--colorGoldDark);
+  border-radius: var(--radiusSmall);
+  background: var(--colorRaised);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.finderButton:hover { border-color: var(--colorGold); }
+.finderButton:disabled { opacity: 0.6; cursor: wait; }
+.finder p, .finder ul { flex-basis: 100%; margin: 0; }
+.finderResult { color: var(--colorWeapon); font-weight: 600; }
+.finderLimits { padding-left: 18px; }
+.finderLimits:empty { display: none; }
+
 /* tiers and item tiles */
 
 .tier + .tier { margin-top: 18px; }
@@ -767,6 +805,7 @@ input[type="range"]::-moz-range-thumb {
 .duelSettings output { color: var(--colorText); font-weight: 600; font-variant-numeric: tabular-nums; }
 .duel .duelButtons { display: flex; gap: 10px; justify-content: flex-end; margin-top: 6px; }
 
+.abilityName { margin: 12px 0 2px; font-size: 13px; font-weight: 600; color: var(--accent); }
 .gunNote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--colorLine); }
 
 .trace .formula { margin-bottom: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--colorLineSoft); }
@@ -887,7 +926,6 @@ input[type="range"]::-moz-range-thumb {
 .skipped li .why { color: var(--colorTextFaint); }
 .skipped li label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; cursor: pointer; }
 .skipped li input { margin: 0 4px 0 0; accent-color: var(--colorGold); align-self: center; }
-.skipped li input:disabled + strong { opacity: 0.6; }
 
 /* ------------------------------------------------------------ loading, errors, footer */
 

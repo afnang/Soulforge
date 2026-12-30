@@ -134,6 +134,16 @@ CONDITIONAL_FLAGS = {"ConditionallyApplied", "ConditionallyEnemyApplied"}
 NUMBER_WITH_UNIT = re.compile(r"^\s*([-+]?\d*\.?\d+)\s*([a-z%]*)\s*$")
 
 
+def readNumber(value: str | float | None) -> float | None:
+    """The numeric part of a data value ("1.75m" -> 1.75). None if not a number."""
+    if isinstance(value, float):
+        return value
+    if value is None:
+        return None
+    match = NUMBER_WITH_UNIT.match(value)
+    return float(match.group(1)) if match else None
+
+
 class ItemProperty(GameModel):
     value: str | float | None = None  # usually text like "210" or "1.75m"
     label: str | None = None
@@ -160,13 +170,7 @@ class ItemProperty(GameModel):
 
     @property
     def number(self) -> float | None:
-        """The numeric part of `value` ("1.75m" -> 1.75). None if not a number."""
-        if isinstance(self.value, float):
-            return self.value
-        if self.value is None:
-            return None
-        match = NUMBER_WITH_UNIT.match(self.value)
-        return float(match.group(1)) if match else None
+        return readNumber(self.value)
 
     @property
     def isStatBonus(self) -> bool:
@@ -335,11 +339,59 @@ class Weapon(GameModel):
     updateTime: int | None = None
 
 
+# ---------------------------------------------------------------- abilities
+
+
+class AbilityProperty(ItemProperty):
+    requiredUpgradeBits: list[str] | None = None  # only works once some upgrade is bought
+
+
+class PropertyUpgrade(GameModel):
+    name: str  # the property it changes, e.g. "DPS"
+    bonus: str | float
+    scaleStatFilter: str | None = None  # the stat whose scaling it changes
+    upgradeType: Literal["EAddToBase", "EAddToScale", "EMultiplyBase", "EMultiplyScale"] | None = None
+
+
+class AbilityTier(GameModel):
+    propertyUpgrades: list[PropertyUpgrade]
+
+
+class Ability(GameModel):
+    """One of a hero's four signature abilities."""
+
+    type: Literal["ability"]
+    id: int
+    className: str
+    name: str
+    startTrained: bool
+    image: str | None = None
+    imageWebp: str | None = None
+    hero: int | None = None
+    heroes: list[Any]
+    updateTime: int | None = None
+    weaponInfo: dict[str, Any]
+    behaviours: list[Any] | None = None
+    description: dict[str, Any]
+    tooltipDetails: dict[str, Any]
+    abilityType: str
+    bossDamageScale: float
+    grantAmmoOnCast: bool | None = None
+    dependentAbilities: dict[str, Any] | None = None
+    videos: dict[str, Any] | None = None
+
+    properties: dict[str, AbilityProperty]
+    upgrades: list[AbilityTier]  # tier 1, 2, 3
+
+
 # ---------------------------------------------------------------- loading
 
 
+SIGNATURE_SLOTS = ["signature1", "signature2", "signature3", "signature4"]
+
+
 class GameData(BaseModel):
-    """Parsed heroes and shop items for one patch, looked up by name."""
+    """Parsed heroes, shop items, guns and abilities for one patch."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -348,12 +400,19 @@ class GameData(BaseModel):
     heroes: dict[str, Hero]
     shopItems: dict[str, ShopItem]
     weapons: dict[str, Weapon]  # by class name, e.g. "citadel_weapon_haze_set"
+    abilities: dict[str, Ability]  # by class name; only playable heroes' signature abilities
 
     def heroGun(self, hero: Hero) -> Weapon:
         className = hero.items.get("weapon_primary", "")
         if className not in self.weapons:
             raise KeyError(f"No gun found for {hero.name} in patch {self.patchId}")
         return self.weapons[className]
+
+    def heroAbilities(self, hero: Hero) -> list[Ability]:
+        classNames = [hero.items.get(slot, "") for slot in SIGNATURE_SLOTS]
+        if any(className not in self.abilities for className in classNames):
+            raise KeyError(f"Missing abilities for {hero.name} in patch {self.patchId}")
+        return [self.abilities[className] for className in classNames]
 
     def hero(self, name: str) -> Hero:
         if name not in self.heroes:
@@ -377,6 +436,12 @@ def parseGameData(snapshot: Snapshot) -> GameData:
             ShopItem.model_validate(raw) for raw in snapshot.items if raw.get("type") == "upgrade"
         ]
         weapons = [Weapon.model_validate(raw) for raw in snapshot.items if raw.get("type") == "weapon"]
+        signatures = {h.items.get(slot) for h in heroes if h.isPlayable for slot in SIGNATURE_SLOTS}
+        abilities = [
+            Ability.model_validate(raw)
+            for raw in snapshot.items
+            if raw.get("type") == "ability" and raw.get("class_name") in signatures
+        ]
     except ValidationError as error:
         first = error.errors()[0]
         where = ".".join(str(part) for part in first["loc"])
@@ -391,4 +456,5 @@ def parseGameData(snapshot: Snapshot) -> GameData:
         heroes={h.name: h for h in heroes if h.isPlayable},
         shopItems={i.name: i for i in shopItems if i.isBuyable},
         weapons={w.className: w for w in weapons},
+        abilities={a.className: a for a in abilities},
     )

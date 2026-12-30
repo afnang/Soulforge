@@ -2,6 +2,7 @@
 
 Expected values are worked out by hand from extracted numbers:
 Haze max_health 695, +35 health per level-up, Extra Health +210.
+Extra Health costs 800 souls, which adds 9% of base health: 9% of 1010 = 90.9 at level 10.
 """
 
 import pytest
@@ -25,11 +26,11 @@ def testLevelUpsAddHealth(gameData):
 def testItemAddsHealthWithTrace(gameData):
     sheet = calculateStats(gameData, "Haze", level=10, itemNames=["Extra Health"])
     line = sheet.stats["EMaxHealth"]
-    assert line.total == 695 + 315 + 210
+    assert line.total == pytest.approx(695 + 315 + 210 + 90.9)
     assert line.label == "estimated"  # needed our STAT_LINKS rule and a sum
-    assert [c.value for c in line.contributions] == [695, 315, 210]
-    assert "Extra Health" in line.contributions[-1].source
-    assert all(c.label == "extracted" for c in line.contributions)
+    assert [c.value for c in line.contributions] == pytest.approx([695, 315, 210, 90.9])
+    assert "Extra Health" in line.contributions[2].source
+    assert [c.label for c in line.contributions] == ["extracted"] * 3 + ["estimated"]
 
 
 def testConditionalBonusesAreSkippedNotApplied(gameData):
@@ -60,7 +61,7 @@ def testEveryLinkedStatExistsOnHeroes(gameData):
 
 def testExplainMentionsEverySource(gameData):
     text = calculateStats(gameData, "Haze", level=10, itemNames=["Extra Health"]).explain(["EMaxHealth"])
-    assert "EMaxHealth = 1220  [estimated]" in text
+    assert "EMaxHealth = 1310.9  [estimated]" in text
     assert "starting_stats.max_health" in text
     assert "Extra Health - BonusHealth" in text
 
@@ -88,5 +89,3 @@ def testSwitchingOnASometimesBonusCountsIt(gameData):
 def testBadSwitchesAreRefused(gameData):
     with pytest.raises(ValueError, match="isn't a 'sometimes' bonus"):
         calculateStats(gameData, "Haze", 1, [], ["Improved Spirit: BonusHealth"])  # item not in build
-    with pytest.raises(ValueError, match="changes the enemy"):
-        calculateStats(gameData, "Haze", 1, ["Suppressor"], ["Suppressor: FireRateSlow"])

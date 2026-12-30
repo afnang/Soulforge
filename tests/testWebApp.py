@@ -66,8 +66,8 @@ def testCatalogItemShowsBonusKinds(gameData):
 def testStatSheetMatchesCalculator(gameData):
     sheet = buildStatSheet(gameData, "Haze", 10, ["Extra Health"])
     health = sheet["headline"][0]
-    assert (health["key"], health["total"], health["label"]) == ("EMaxHealth", 1220, "estimated")
-    assert [c["value"] for c in health["contributions"]] == [695, 315, 210]
+    assert (health["key"], health["total"], health["label"]) == ("EMaxHealth", 1310.9, "estimated")  # 1220 + 9% of 1010
+    assert [c["value"] for c in health["contributions"]] == [695, 315, 210, 90.9]
     assert sheet["totalCost"] == 800
     assert sheet["soulsForLevel"] == gameData.hero("Haze").levelInfo["10"].requiredGold
 
@@ -92,7 +92,7 @@ def testServerGivesThePage(serverUrl):
 def testServerGivesStats(serverUrl):
     status, contentType, body = getUrl(serverUrl + "/api/stats?hero=Haze&level=10&item=Extra%20Health")
     assert status == 200 and "application/json" in contentType
-    assert json.loads(body)["headline"][0]["total"] == 1220
+    assert json.loads(body)["headline"][0]["total"] == 1310.9
 
 
 def testServerGivesTheDuel(serverUrl):

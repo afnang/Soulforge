@@ -7,8 +7,8 @@ stats (health, spirit power, speed and so on), and **shows you exactly
 where every number came from**, so you never have to take it on trust.
 
 > **Where it's at:** early days. It adds up a build's stats, works out gun
-> damage, and races two guns against each other. Abilities and "best build"
-> suggestions are planned but not built yet.
+> and ability damage, and races two guns against each other. Whole fights with
+> abilities, healing and guns together are planned but not built yet.
 
 ---
 
@@ -20,9 +20,17 @@ where every number came from**, so you never have to take it on trust.
 - See which item bonuses were left out because they only work some of the
   time (for example, "only against NPCs").
   Tick one to count it anyway, for example while an active item is running.
+- Type how many souls you have and let Soulforge find the build with the most gun
+  damage. It looks at gun damage only, not health or abilities, and with lots of
+  souls it can suggest more items than you can hold in the game.
+- See the bonus you get for spending souls in each shop category.
+- See how much damage each ability does, with and without its upgrades.
+- Add an upgraded item and the cheaper items it's built from are swapped out
+  for you. Point at it to see how many more souls it costs.
 - See your gun's damage per second, and race two builds in a duel: how many
   seconds each gun takes to kill the other. Set how far apart they stand and
-  how many shots hit the head.
+  how many shots hit the head. Items that care about range or headshots, and
+  items that slow the enemy's gun, count here too.
 
 ---
 
@@ -32,12 +40,16 @@ All hero and item numbers are copied automatically from the game's own data,
 using the free community website [deadlock-api.com](https://deadlock-api.com).
 Nobody types them in by hand, so there's nothing made up.
 
+One thing the game's data doesn't say is which stat you get for spending souls
+in each shop category. That comes from the
+[Deadlock Wiki](https://deadlock.wiki/Items), whose numbers match the game's.
+
 Each stat Soulforge shows has one of two tags:
 
 | Tag | What it means |
 |---|---|
 | **extracted** | Taken straight from the game's data. |
-| **estimated** | Soulforge had to combine numbers to get this, for example by adding your base health to an item's bonus health. It's very likely right, but it hasn't been checked against the game yet. |
+| **estimated** | Soulforge had to combine numbers to get this, for example by adding your base health to an item's bonus health, or had to work out a rule the data doesn't spell out. It's our best reading, but it hasn't been checked against the game yet. |
 
 Each time the game updates, you can download a fresh copy of the numbers.
 Old copies are kept, so you can compare before and after an update.
@@ -142,19 +154,21 @@ Change the parts to whatever you like:
 You'll see something like this:
 
 ```
-EMaxHealth = 1220  [estimated]
+EMaxHealth = 1310.9  [estimated]
     +695  extracted  Haze starting_stats.max_health
     +315  extracted  level-ups: 35 x 9
     +210  extracted  Extra Health - BonusHealth
+    +90.9  estimated  800 souls spent on vitality items: 9% of 1010 base health
 
-Skipped item bonuses (not always-on):
+Bonuses that only work some of the time:
     Monster Rounds - NonPlayerBonusWeaponPower +25: against NPCs
 ```
 
 In plain words: Haze starts with **695** health, gains **35** for each of
-the **9** level-ups a hero gets by level 10, and Extra Health adds **210**, for
-**1220** in total. Monster Rounds' bonus was left out because it only counts
-against NPCs.
+the **9** level-ups a hero gets by level 10, and Extra Health adds **210**.
+Extra Health costs 800 souls, and spending that much on vitality items adds
+another 9% of Haze's health before items, which is **90.9**. That makes **1310.9**
+in total. Monster Rounds' bonus was left out because it only counts against NPCs.
 
 Stat names use the game's own internal names. A few common ones:
 
@@ -182,13 +196,17 @@ they came from.
 
 To keep things honest, Soulforge leaves these out for now instead of guessing:
 
-- The bonus stats you get for spending lots of souls in one shop category.
+- Whole fights. The duel is guns only: no abilities, healing or melee.
+- How quickly some guns speed up as they fire (McGinnis and Victor). You see
+  their starting and top speed, and the duel uses the slower starting speed.
+- Ability damage that depends on something other than spirit power. The page
+  names anything it leaves out.
 - How damage resistances stack when you have several of them. They're
   simply added up for now, which probably isn't how the game does it.
-- Percentage boosts to other stats, such as "+10% max health". These are
-  shown on their own line instead of being applied.
-- Items that only work in certain situations. These are always listed under
-  "Skipped".
+- Some percentage boosts, such as melee damage. Boosts to health, spirit power,
+  stamina and guns are counted; the rest are shown on their own line.
+- Items that only work in certain situations. These are always listed, and most
+  can be ticked to count them.
 
 ---
 

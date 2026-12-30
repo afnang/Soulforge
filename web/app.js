@@ -194,7 +194,26 @@ function itemTile(item) {
   );
 }
 
+// Every item this one is built from, including what those are built from.
+function componentsOf(name) {
+  const item = state.catalog.items.find((i) => i.name === name);
+  return item.componentNames.flatMap((part) => [part, ...componentsOf(part)]);
+}
+
+// "Built from" line, with the price left to pay when you own some of the parts.
+function builtFromText(item) {
+  const parts = componentsOf(item.name);
+  const owned = state.catalog.items.filter((i) => parts.includes(i.name) && state.items.includes(i.name));
+  const text = `Built from: ${item.componentNames.join(", ")}`;
+  if (!owned.length || state.items.includes(item.name)) return text;
+  const left = item.cost - owned.reduce((sum, i) => sum + i.cost, 0);
+  return `${text}. You own ${owned.map((i) => i.name).join(", ")}, so it costs ${formatNumber(left)} more souls.`;
+}
+
+let inspectedItem = null; // the item in the inspector, redrawn when the build changes
+
 function inspect(item) {
+  inspectedItem = item;
   const always = item.bonuses.filter((b) => b.kind === "always");
   const sometimes = item.bonuses.filter((b) => b.kind !== "always");
   const bonusItem = (bonus, conditional) =>
@@ -217,11 +236,17 @@ function inspect(item) {
     always.length || sometimes.length
       ? el("ul", { class: "bonusList" }, always.map((b) => bonusItem(b, false)), sometimes.map((b) => bonusItem(b, true)))
       : el("p", { class: "hint", text: "No stat bonuses. This item's effect is an ability." }),
+    item.componentNames.length ? el("p", { class: "hint", text: builtFromText(item) }) : "",
   );
 }
 
 function toggleItem(name) {
-  state.items = state.items.includes(name) ? state.items.filter((n) => n !== name) : [...state.items, name];
+  if (state.items.includes(name)) {
+    state.items = state.items.filter((n) => n !== name);
+  } else {
+    const usedUp = componentsOf(name); // an upgrade is built out of these, so they leave the build
+    state.items = [...state.items.filter((n) => !usedUp.includes(n)), name];
+  }
   renderBuild();
   refreshStats();
 }
@@ -247,6 +272,41 @@ function renderBuild() {
 
   for (const tile of document.querySelectorAll(".itemTile")) {
     tile.setAttribute("aria-pressed", String(state.items.includes(tile.dataset.name)));
+  }
+  if (inspectedItem) inspect(inspectedItem);
+}
+
+// Asks Python for the build with the most gun damage, then swaps it in.
+async function findBuild() {
+  const button = $("findBuild");
+  const asked = buildParams().toString();
+  const params = new URLSearchParams({
+    hero: state.hero.name,
+    level: state.level,
+    budget: Math.floor(Number($("budgetInput").value)),
+  });
+  button.disabled = true;
+  button.textContent = "Searching…";
+  try {
+    const response = await fetch(`/api/bestBuild?${params}`);
+    const best = await response.json();
+    if (!response.ok) throw new Error(best.error || "Something went wrong");
+    if (asked !== buildParams().toString()) throw new Error("your build changed during the search, so it was left alone. Try again.");
+    state.items = best.items;
+    state.on = []; // the search leaves out "sometimes" bonuses
+    $("finderResult").replaceChildren(
+      `Best gun damage for ${formatNumber(best.budget)} souls (${best.hero}, level ${best.level}): ${formatNumber(best.damagePerSecond)} a second `,
+      el("span", { class: `badge ${best.label}`, text: best.label }),
+    );
+    $("finderResult").hidden = false;
+    $("finderLimits").replaceChildren(...best.limits.map((limit) => el("li", { text: limit })));
+    renderBuild();
+    refreshStats();
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Most gun damage";
   }
 }
 
@@ -317,6 +377,16 @@ function renderStats(data) {
         group.rows.map(statRow),
       ),
     ),
+    el(
+      "section",
+      { class: "statGroup", "data-theme": "spirit" },
+      el("h3", { class: "statGroupTitle", text: "Abilities" }),
+      data.abilities.flatMap((ability) => [
+        el("h4", { class: "abilityName", text: ability.name }),
+        ...ability.rows.map(statRow),
+        ...ability.notes.map((note) => el("p", { class: "hint gunNote", text: note })),
+      ]),
+    ),
   );
 
   $("otherStats").replaceChildren(...data.others.map(statRow));
@@ -329,13 +399,13 @@ function renderStats(data) {
         {},
         el(
           "label",
-          { title: s.affectsEnemy ? "This changes the other hero, so it can't be counted for you" : "Count this bonus" },
-          el("input", { type: "checkbox", checked: s.switchedOn, disabled: s.affectsEnemy, onchange: () => toggleOn(s.id) }),
+          { title: s.affectsEnemy ? "Count this in the duel: it slows the other hero's gun, not yours" : "Count this bonus" },
+          el("input", { type: "checkbox", checked: s.switchedOn, onchange: () => toggleOn(s.id) }),
           el("strong", { text: s.item }),
           ` ${signed(s.value)} `,
           s.property.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase(),
           " ",
-          el("span", { class: "why", text: `· ${s.affectsEnemy ? "affects the enemy" : s.reason}` }),
+          el("span", { class: "why", text: `· ${s.affectsEnemy ? "slows the enemy in the duel" : s.reason}` }),
         ),
       ),
     ),
@@ -374,7 +444,7 @@ function renderDuel(duel) {
   const gap = formatNumber(Math.abs(theirs - mine));
   $("duelVerdict").textContent =
     mine === theirs ? "Dead even." : mine < theirs ? `Your gun wins by ${gap} s.` : `${duel.opponent.hero}'s gun wins by ${gap} s.`;
-  if (duel.notes.length) $("duelVerdict").textContent += " Only if every bullet reaches, see below.";
+  if (duel.mayNotReach) $("duelVerdict").textContent += " Only if every bullet reaches, see below.";
 }
 
 const openRows = new Set(); // remember which traces are open between updates
@@ -382,7 +452,7 @@ const openRows = new Set(); // remember which traces are open between updates
 // Gun rows multiply their inputs, so they show the sum first and plain numbers (no + signs).
 function statRow(row) {
   const isGun = Boolean(row.formula);
-  const changed = isGun ? row.label === "estimated" : row.contributions.some((c) => c.modifier);
+  const changed = isGun ? row.label === "estimated" : row.contributions.some((c) => c.modifier || c.label === "estimated");
   const details = el(
     "details",
     {
@@ -453,6 +523,7 @@ async function start() {
     state.opponent = null;
     refreshStats();
   });
+  $("findBuild").addEventListener("click", findBuild);
   $("clearBuild").addEventListener("click", () => {
     state.items = [];
     renderBuild();

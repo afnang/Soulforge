@@ -2,9 +2,10 @@
 
 It does two jobs:
 - hands out the page's files from the `web` folder (HTML, CSS, JavaScript)
-- answers two questions from the page:
+- answers three questions from the page:
     /api/catalog                          -> all heroes and items
     /api/stats?hero=Haze&level=10&item=Extra%20Health&item=...  -> a stat sheet
+    /api/bestBuild?hero=Haze&level=10&budget=9600  -> the items with the most gun damage per second
 
 It only listens on your own computer (127.0.0.1), so nobody else can reach it.
 """
@@ -18,7 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from soulforge.models import GameData
-from soulforge.webApi import buildCatalog, buildStatSheet
+from soulforge.webApi import buildBestBuild, buildCatalog, buildStatSheet
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
@@ -33,6 +34,8 @@ class SoulforgeHandler(SimpleHTTPRequestHandler):
             self._sendJson(200, self.catalogJson)
         elif url.path == "/api/stats":
             self._handleStats(parse_qs(url.query))
+        elif url.path == "/api/bestBuild":
+            self._handleBestBuild(parse_qs(url.query))
         elif url.path.startswith("/api/"):
             self._sendError(404, "Unknown address")
         else:
@@ -56,6 +59,17 @@ class SoulforgeHandler(SimpleHTTPRequestHandler):
             self._sendError(400, error.args[0] if error.args else str(error))
             return
         self._sendJson(200, json.dumps(sheet).encode("utf-8"))
+
+    def _handleBestBuild(self, query: dict[str, list[str]]) -> None:
+        try:
+            hero = query.get("hero", [""])[0]
+            level = int(query.get("level", ["1"])[0])
+            budget = int(query.get("budget", ["0"])[0])
+            best = buildBestBuild(self.gameData, hero, level, budget)
+        except (KeyError, ValueError) as error:
+            self._sendError(400, error.args[0] if error.args else str(error))
+            return
+        self._sendJson(200, json.dumps(best).encode("utf-8"))
 
     def _sendError(self, status: int, message: str) -> None:
         self._sendJson(status, json.dumps({"error": str(message)}).encode("utf-8"))

@@ -10,7 +10,19 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from soulforge.gunStats import BULLET_DAMAGE_FROM_LEVEL, GunSheet, GunStat, calculateGun, reachMetres, timeToKill
+from soulforge.abilityStats import ABILITY_NOT_MODELLED, AbilitySheet, calculateAbilities
+from soulforge.buildFinder import LIMITS, findBestBuild
+from soulforge.gunStats import (
+    BULLET_DAMAGE_FROM_LEVEL,
+    BULLET_DAMAGE_FROM_SPIRIT,
+    MAGAZINE_FROM_SPIRIT,
+    SPECIAL_GUN_NOTES,
+    GunSheet,
+    GunStat,
+    calculateGun,
+    reachMetres,
+    timeToKill,
+)
 from soulforge.models import GameData, Hero, ShopItem
 from soulforge.statCalculator import StatLine, StatSheet, calculateStats
 
@@ -50,14 +62,19 @@ STAT_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
     ]),
 ]
 
+# Already counted in the gun's bullet damage and magazine, so not shown again on their own.
+IN_GUN = {BULLET_DAMAGE_FROM_LEVEL, BULLET_DAMAGE_FROM_SPIRIT, MAGAZINE_FROM_SPIRIT}
+
 HEADLINE_STATS = ["EMaxHealth", "ETechPower", "EMaxMoveSpeed"]
 
 # Gun stats, in the order the page shows them.
 GUN_NAMES: dict[str, tuple[str, str]] = {
     "damagePerSecond": ("Damage per second", ""),
+    "damagePerSecondFullSpeed": ("Damage per second at full speed", ""),
     "bulletDamage": ("Bullet damage", ""),
     "bulletsPerShot": ("Bullets per shot", ""),
     "shotsPerSecond": ("Shots per second", ""),
+    "shotsPerSecondFullSpeed": ("Shots per second at full speed", ""),
     "magazine": ("Magazine", ""),
     "damagePerMagazine": ("Damage per magazine", ""),
     "reloadTime": ("Reload time", " s"),
@@ -98,7 +115,7 @@ def heroSummary(hero: Hero) -> dict[str, Any]:
     }
 
 
-def itemSummary(item: ShopItem) -> dict[str, Any]:
+def itemSummary(item: ShopItem, gameData: GameData) -> dict[str, Any]:
     bonuses = []
     for propName, prop in item.statBonuses().items():
         bonuses.append({
@@ -116,6 +133,7 @@ def itemSummary(item: ShopItem) -> dict[str, Any]:
         "image": item.shopImageWebp or item.shopImage or item.imageWebp or item.image,
         "isActive": item.isActiveItem,
         "bonuses": bonuses,
+        "componentNames": [i.name for i in gameData.shopItems.values() if i.className in (item.componentItems or [])],
     }
 
 
@@ -126,7 +144,7 @@ def buildCatalog(gameData: GameData) -> dict[str, Any]:
         "patchId": gameData.patchId,
         "clientVersion": gameData.clientVersion,
         "heroes": [heroSummary(h) for h in heroes],
-        "items": [itemSummary(i) for i in items],
+        "items": [itemSummary(i, gameData) for i in items],
     }
 
 
@@ -159,7 +177,7 @@ def _emptyRow(key: str) -> dict[str, Any]:
 
 
 def _gunRow(stat: GunStat, name: str | None = None) -> dict[str, Any]:
-    defaultName, unit = GUN_NAMES[stat.key]
+    defaultName, unit = GUN_NAMES.get(stat.key, (stat.key, ""))
     return {
         "key": stat.key,
         "name": name or defaultName,
@@ -183,23 +201,38 @@ def _gunSection(gun: GunSheet) -> dict[str, Any]:
     return {"name": gun.gunName, "rows": rows, "notes": gun.notes}
 
 
+def _abilitySection(ability: AbilitySheet) -> dict[str, Any]:
+    rows = []
+    for line in ability.lines:
+        rows.append({**_gunRow(line.base, line.name), "unit": line.unit})
+        if line.upgraded.value != line.base.value:
+            rows.append({**_gunRow(line.upgraded, f"{line.name}, fully upgraded"), "unit": line.unit})
+    if ability.cooldown:
+        rows.append({**_gunRow(ability.cooldown, "Cooldown, no upgrades"), "unit": " s"})
+    return {"name": ability.name, "rows": rows, "notes": ability.notes}
+
+
 def _duel(
     gameData: GameData, sheet: StatSheet, gun: GunSheet, opponent: tuple, distance: int, headshots: int
 ) -> dict[str, Any]:
     theirSheet = calculateStats(gameData, *opponent)
     theirGun = calculateGun(gameData, theirSheet)
     them = theirSheet.hero
+    guns = (("Your", gun), (f"{them}'s", theirGun))
+    reachNotes = [
+        f"{who} bullets are listed as reaching about {reachMetres(g.weapon):.0f} m, so they may not hit at {distance} m."
+        for who, g in guns
+        if distance > reachMetres(g.weapon)
+    ]
+    spinNotes = [f"{who} gun: {SPECIAL_GUN_NOTES['spinsUp']}" for who, g in guns if g.weapon.spinsUp]
     return {
         "opponent": {"hero": them, "level": theirSheet.level, "items": theirSheet.items},
         "rows": [
             {**_gunRow(timeToKill(gun, theirSheet, distance, headshots), name=f"You kill {them}"), "key": "youKill"},
             {**_gunRow(timeToKill(theirGun, sheet, distance, headshots), name=f"{them} kills you"), "key": "theyKill"},
         ],
-        "notes": [
-            f"{who} bullets are listed as reaching about {reachMetres(g.weapon):.0f} m, so they may not hit at {distance} m."
-            for who, g in (("Your", gun), (f"{them}'s", theirGun))
-            if distance > reachMetres(g.weapon)
-        ],
+        "notes": reachNotes + spinNotes,
+        "mayNotReach": bool(reachNotes),
     }
 
 
@@ -226,7 +259,7 @@ def buildStatSheet(
     others = [
         _statRow(line)
         for key, line in sorted(sheet.stats.items(), key=lambda kv: friendlyStatName(kv[0]))
-        if key not in shown and key != BULLET_DAMAGE_FROM_LEVEL and line.total != 0  # that one is in the gun's bullet damage
+        if key not in shown and key not in IN_GUN and line.total != 0
     ]
     headline = [_statRow(sheet.stats[key]) if key in sheet.stats else _emptyRow(key) for key in HEADLINE_STATS]
     headline.insert(2, _gunRow(gun.stats["damagePerSecond"], name="Gun DPS"))
@@ -239,8 +272,23 @@ def buildStatSheet(
         "headline": headline,
         "gun": _gunSection(gun),
         "duel": _duel(gameData, sheet, gun, opponent, distance, headshots) if opponent else None,
+        "abilities": [_abilitySection(a) for a in calculateAbilities(gameData, sheet)],
         "groups": groups,
         "others": others,
         "skipped": [s.model_dump() for s in sheet.skipped],
-        "notModelled": sheet.notModelled + gun.notModelled,
+        "notModelled": sheet.notModelled + gun.notModelled + ABILITY_NOT_MODELLED,
+    }
+
+
+def buildBestBuild(gameData: GameData, heroName: str, level: int, budget: int) -> dict[str, Any]:
+    best = findBestBuild(gameData, heroName, level, budget)
+    return {
+        "hero": heroName,
+        "level": level,
+        "budget": budget,
+        "items": best.items,
+        "totalCost": best.totalCost,
+        "damagePerSecond": round(best.damagePerSecond.value, 4),
+        "label": best.damagePerSecond.label,
+        "limits": LIMITS,
     }
