@@ -12,14 +12,23 @@ The RULES we add (these make a total "estimated" until checked in-game):
 - STAT_LINKS below: which MODIFIER_VALUE_* adds into which hero stat. The
   game data does not spell this link out; we matched them by name.
 - Contributions to one stat are added together (simple sum).
+- Four percent bonuses are turned into an amount of the stat they change (step 4
+  of calculateStats). Matched by name, and always "estimated":
+  - base health = starting health + level-up health, without items. A
+    base-health percent (Colossus) is taken from that.
+  - a max-health percent (Glass Cannon) comes last: it is taken from all the
+    health added up so far, including the base-health bonus.
+  - a spirit power or stamina regen percent is taken from all of that stat
+    added up so far, items included.
+  - two percents of the same kind add together; they don't multiply each other.
 - Only "always" item bonuses are applied. Conditional and unclassified ones
   are listed in `skipped` so you can see what was left out. You can switch
   one on (by its id, "Item: Property") to count it, e.g. while an active
   item is running. Bonuses that change the ENEMY can't be switched on.
 
 Not modelled yet (listed in every result's `notModelled`): shop-spend
-bonuses (cost_bonuses), hero scaling_stats, percent bonuses on other stats,
-and how resistances stack.
+bonuses (cost_bonuses), hero scaling_stats, other percent bonuses that change
+another stat, and how resistances stack.
 """
 
 from __future__ import annotations
@@ -47,7 +56,7 @@ STAT_LINKS: dict[str, str] = {
 NOT_MODELLED = [
     "shop-spend bonuses (hero cost_bonuses): the data gives amounts per category, not which stat they change",
     "hero scaling_stats (e.g. EClipSize scaling with ETechPower)",
-    "percent bonuses that change another stat (e.g. MODIFIER_VALUE_HEALTH_MAX_PERCENT) are shown on their own line",
+    "percent bonuses that change another stat: only health, spirit power, stamina regen and gun ones are applied, the rest are shown on their own line",
     "how resistances stack: their lines are plain sums",
     "item upgrade paths: a component item's stats are only counted if you list that item",
 ]
@@ -146,6 +155,13 @@ SKIP_REASONS: dict[BonusKind, str] = {
 ENEMY_FLAG = "ConditionallyEnemyApplied"
 
 
+def baseHealth(hero: Hero, level: int) -> float:
+    """Starting health + level-up health, without items (our rule)."""
+    starting = sum(s.value for s in hero.startingStats.values() if s.displayStatName == "EMaxHealth")
+    perLevel = hero.standardLevelUpUpgrades.get("MODIFIER_VALUE_BASE_HEALTH_FROM_LEVEL", 0.0)
+    return starting + perLevel * hero.levelUpsReached(level)
+
+
 def calculateStats(
     gameData: GameData,
     heroName: str,
@@ -216,6 +232,34 @@ def calculateStats(
             add(STAT_LINKS.get(modifier, modifier), Contribution(value=value, source=source, modifier=modifier))
     if wanted:
         raise ValueError(f"{sorted(wanted)[0]} isn't a 'sometimes' bonus of an item in this build")
+
+    # 4. Percent bonuses: swap each percent for the amount it adds.
+    def applyPercent(modifier: str, stat: str, base: float, baseName: str) -> None:
+        # `pop` removes the percent's own line, so it can't be counted twice.
+        for percent in lines.pop(modifier, []):
+            add(
+                stat,
+                Contribution(
+                    value=base * percent.value / 100,
+                    source=f"{percent.source}: {percent.value:g}% of {base:g} {baseName}",
+                    modifier=modifier,
+                    label="estimated",
+                ),
+            )
+
+    def soFar(stat: str) -> float:
+        return sum(c.value for c in lines.get(stat, []))
+
+    applyPercent("MODIFIER_VALUE_TECH_POWER_PERCENT", "ETechPower", soFar("ETechPower"), "spirit power")
+    applyPercent(
+        "MODIFIER_VALUE_STAMINA_REGEN_PER_SECOND_PERCENTAGE",
+        "EStaminaRegenPerSecond",
+        soFar("EStaminaRegenPerSecond"),
+        "stamina regen",
+    )
+    applyPercent("MODIFIER_VALUE_BASE_HEALTH_PERCENT", "EMaxHealth", baseHealth(hero, level), "base health")
+    # Max health must stay last, after everything else that adds health.
+    applyPercent("MODIFIER_VALUE_HEALTH_MAX_PERCENT", "EMaxHealth", soFar("EMaxHealth"), "max health")
 
     return StatSheet(
         hero=hero.name,
