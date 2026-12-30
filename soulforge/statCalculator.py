@@ -7,6 +7,7 @@ Where the numbers come from (all "extracted" from game data):
 - the hero's starting_stats              (e.g. EMaxHealth 695)
 - standard level-up upgrades x level-ups (e.g. +35 health per level-up)
 - always-on item bonuses                 (e.g. Extra Health: +210)
+- the hero's scaling_stats               (e.g. Haze's EClipSize: 0.5 per spirit power)
 
 The RULES we add (these make a total "estimated" until checked in-game):
 - STAT_LINKS below: which MODIFIER_VALUE_* adds into which hero stat. The
@@ -16,10 +17,16 @@ The RULES we add (these make a total "estimated" until checked in-game):
   are listed in `skipped` so you can see what was left out. You can switch
   one on (by its id, "Item: Property") to count it, e.g. while an active
   item is running. Bonuses that change the ENEMY can't be switched on.
+- Hero stats that grow with spirit power (scaling_stats): amount added =
+  scale x the hero's final spirit power, added flat to that stat.
+- HERO_STAT_LINKS below: which line a hero's own resist or fire rate goes on,
+  so it adds up with the item bonuses for the same thing.
+- Warden's data lists his fire rate growth twice: +0.008 shots per second and
+  +0.21% fire rate. On his base 3.81 shots per second those are the same
+  amount (0.008 / 3.81 = 0.21%), so only the % one is counted.
 
 Not modelled yet (listed in every result's `notModelled`): shop-spend
-bonuses (cost_bonuses), hero scaling_stats, percent bonuses on other stats,
-and how resistances stack.
+bonuses (cost_bonuses), percent bonuses on other stats, and how resistances stack.
 """
 
 from __future__ import annotations
@@ -44,9 +51,15 @@ STAT_LINKS: dict[str, str] = {
     "MODIFIER_VALUE_STAMINA": "EStamina",
 }
 
+# OUR rule, the other way round: hero stats that share a line with item bonuses.
+HERO_STAT_LINKS: dict[str, str] = {
+    "EBulletArmorDamageReduction": "MODIFIER_VALUE_BULLET_ARMOR_DAMAGE_RESIST",
+    "ETechArmorDamageReduction": "MODIFIER_VALUE_TECH_RESIST",
+    "EFireRate": "MODIFIER_VALUE_FIRE_RATE",
+}
+
 NOT_MODELLED = [
     "shop-spend bonuses (hero cost_bonuses): the data gives amounts per category, not which stat they change",
-    "hero scaling_stats (e.g. EClipSize scaling with ETechPower)",
     "percent bonuses that change another stat (e.g. MODIFIER_VALUE_HEALTH_MAX_PERCENT) are shown on their own line",
     "how resistances stack: their lines are plain sums",
     "item upgrade paths: a component item's stats are only counted if you list that item",
@@ -58,7 +71,7 @@ class Contribution(BaseModel):
 
     value: float
     source: str  # human-readable: where this number came from
-    modifier: str | None = None  # the MODIFIER_VALUE_* name, if any
+    modifier: str | None = None  # the data's own name for it, if it differs from the line's
     label: Label = "extracted"
 
 
@@ -166,7 +179,15 @@ def calculateStats(
 
     # 1. Starting stats (extracted).
     for key, stat in hero.startingStats.items():
-        add(stat.displayStatName, Contribution(value=stat.value, source=f"{hero.name} starting_stats.{key}"))
+        name = stat.displayStatName
+        add(
+            HERO_STAT_LINKS.get(name, name),
+            Contribution(
+                value=stat.value,
+                source=f"{hero.name} starting_stats.{key}",
+                modifier=name if name in HERO_STAT_LINKS else None,
+            ),
+        )
 
     # 2. Level-ups (extracted amount × number of level-ups, both from data).
     levelUps = hero.levelUpsReached(level)
@@ -216,6 +237,23 @@ def calculateStats(
             add(STAT_LINKS.get(modifier, modifier), Contribution(value=value, source=source, modifier=modifier))
     if wanted:
         raise ValueError(f"{sorted(wanted)[0]} isn't a 'sometimes' bonus of an item in this build")
+
+    # LAST: hero stats that grow with spirit power. Keep this after everything
+    # that can add spirit power, because it needs the final total.
+    spiritPower = sum(c.value for c in lines.get("ETechPower", []))
+    if spiritPower:
+        for name, scaling in hero.scalingStats.items():
+            if name == "ERoundsPerSecond" and "EFireRate" in hero.scalingStats:
+                continue  # Warden: the same bonus written a second way
+            add(
+                HERO_STAT_LINKS.get(name, name),
+                Contribution(
+                    value=scaling.scale * spiritPower,
+                    source=f"{hero.name} scaling_stats: {scaling.scale:g} x {spiritPower:g} spirit power",
+                    modifier=name,
+                    label="estimated",
+                ),
+            )
 
     return StatSheet(
         hero=hero.name,

@@ -10,7 +10,16 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from soulforge.gunStats import BULLET_DAMAGE_FROM_LEVEL, GunSheet, GunStat, calculateGun, reachMetres, timeToKill
+from soulforge.gunStats import (
+    BULLET_DAMAGE_FROM_LEVEL,
+    BULLET_DAMAGE_FROM_SPIRIT,
+    MAGAZINE_FROM_SPIRIT,
+    GunSheet,
+    GunStat,
+    calculateGun,
+    reachMetres,
+    timeToKill,
+)
 from soulforge.models import GameData, Hero, ShopItem
 from soulforge.statCalculator import StatLine, StatSheet, calculateStats
 
@@ -49,6 +58,9 @@ STAT_GROUPS: list[tuple[str, str, list[tuple[str, str, str]]]] = [
         ("EStamina", "Stamina", ""),
     ]),
 ]
+
+# Already counted in the gun's bullet damage and magazine, so not shown again on their own.
+IN_GUN = {BULLET_DAMAGE_FROM_LEVEL, BULLET_DAMAGE_FROM_SPIRIT, MAGAZINE_FROM_SPIRIT}
 
 HEADLINE_STATS = ["EMaxHealth", "ETechPower", "EMaxMoveSpeed"]
 
@@ -226,7 +238,7 @@ def buildStatSheet(
     others = [
         _statRow(line)
         for key, line in sorted(sheet.stats.items(), key=lambda kv: friendlyStatName(kv[0]))
-        if key not in shown and key != BULLET_DAMAGE_FROM_LEVEL and line.total != 0  # that one is in the gun's bullet damage
+        if key not in shown and key not in IN_GUN and line.total != 0
     ]
     headline = [_statRow(sheet.stats[key]) if key in sheet.stats else _emptyRow(key) for key in HEADLINE_STATS]
     headline.insert(2, _gunRow(gun.stats["damagePerSecond"], name="Gun DPS"))

@@ -39,13 +39,14 @@ def testHazeBaseGun(gameData):
 
 def testLevelsAndItemsChangeTheGun(gameData):
     # Level 10 = 9 level-ups. Extended Magazine: +8% weapon damage, +30% ammo. Rapid Rounds: +9% fire rate.
+    # 9 level-ups also give Haze 9 x 0.5 = 4.5 spirit power, worth 0.5 x 4.5 = 2.25 bullets.
     gun = gunFor(gameData, "Haze", 10, ["Extended Magazine", "Rapid Rounds"])
     bullet = (5.26 + 0.143 * 9) * 1.08
     shots = (1 / 0.105) * 1.09
     assert gun.get("bulletDamage") == pytest.approx(bullet)
     assert gun.get("shotsPerSecond") == pytest.approx(shots)
     assert gun.get("damagePerSecond") == pytest.approx(bullet * shots)
-    assert gun.get("magazine") == pytest.approx(25 * 1.3)
+    assert gun.get("magazine") == pytest.approx((25 + 2.25) * 1.3)
     assert gun.stats["damagePerSecond"].label == "estimated"
     assert gun.stats["reloadTime"].label == "extracted"
 
