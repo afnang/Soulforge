@@ -12,11 +12,15 @@ Labels:
   which are not yet checked in-game.
 
 Our rules (assumptions until checked in-game):
-- Bullet damage = (base + level-up bonus) x (1 + weapon damage % / 100).
+- Bullet damage = (base + level-up bonus + spirit power bonus) x (1 + weapon damage % / 100).
 - Shots per second = 1 / time between shots; for burst guns, shots in a burst
   divided by (time between bursts + shots in a burst x time between them in
   the burst), the same way the data source counts it. Fire rate % multiplies it.
-- Magazine = magazine size x (1 + ammo % / 100), not rounded (rounding unknown).
+- Magazine = (magazine size + spirit power bonus) x (1 + ammo % / 100), not
+  rounded (rounding unknown). The bonus goes in BEFORE the ammo %, like bullet
+  damage; the data doesn't say which order the game uses.
+- The spirit power bonuses are the stat sheet's EBulletDamage and EClipSize
+  lines. Only a few heroes have them (see statCalculator).
 - Guns that reload one bullet at a time (reload_single_bullets): a full reload
   = initial delay + whole bullets in the magazine x reload_duration (per bullet).
 - Time to kill (one gun against one build, every bullet hitting): damage per
@@ -41,6 +45,8 @@ from soulforge.models import GameData, WeaponInfo
 from soulforge.statCalculator import Contribution, Label, StatSheet
 
 BULLET_DAMAGE_FROM_LEVEL = "MODIFIER_VALUE_BASE_BULLET_DAMAGE_FROM_LEVEL"
+BULLET_DAMAGE_FROM_SPIRIT = "EBulletDamage"
+MAGAZINE_FROM_SPIRIT = "EClipSize"
 WEAPON_DAMAGE = "MODIFIER_VALUE_WEAPON_DAMAGE_INCREASE"
 FIRE_RATE = "MODIFIER_VALUE_FIRE_RATE"
 AMMO = "MODIFIER_VALUE_AMMO_CLIP_SIZE_PERCENT"
@@ -110,6 +116,7 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
     if info.bulletDamage is None or info.cycleTime is None or info.clipSize is None:
         raise ValueError(f"{gun.name} has no gun numbers in this data")
 
+    # Reads one stat sheet line: a percent, or a flat amount for the two FROM_SPIRIT lines.
     def itemPercent(modifier: str) -> tuple[float, list[Contribution]]:
         line = sheet.stats.get(modifier)
         return (line.total, list(line.contributions)) if line else (0.0, [])
@@ -129,6 +136,7 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
     levelUps = hero.levelUpsReached(sheet.level)
     perLevel = hero.standardLevelUpUpgrades.get(BULLET_DAMAGE_FROM_LEVEL, 0.0)
     fromLevels = perLevel * levelUps
+    fromSpirit, spiritInputs = itemPercent(BULLET_DAMAGE_FROM_SPIRIT)
     damagePercent, damageInputs = itemPercent(WEAPON_DAMAGE)
     inputs = [gunNumber("bullet_damage", base)]
     formula = f"{base:g} base"
@@ -136,12 +144,17 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
         inputs.append(
             Contribution(value=fromLevels, source=f"level-ups: {perLevel:g} x {levelUps}", modifier=BULLET_DAMAGE_FROM_LEVEL)
         )
-        formula = f"({formula} + {fromLevels:g} from levels)"
+        formula += f" + {fromLevels:g} from levels"
+    if fromSpirit:
+        inputs += spiritInputs
+        formula += f" + {fromSpirit:g} from spirit power"
+    if fromLevels or fromSpirit:
+        formula = f"({formula})"
     if damagePercent:
         inputs += damageInputs
         formula += f" x (1 + {damagePercent:g}% weapon damage)"
-    bulletDamage = (base + fromLevels) * (1 + damagePercent / 100)
-    put("bulletDamage", bulletDamage, formula, inputs, bool(fromLevels or damagePercent))
+    bulletDamage = (base + fromLevels + fromSpirit) * (1 + damagePercent / 100)
+    put("bulletDamage", bulletDamage, formula, inputs, bool(fromLevels or fromSpirit or damagePercent))
 
     # Bullets per shot
     pellets = info.bullets or 1
@@ -179,13 +192,19 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
 
     # Magazine
     ammoPercent, ammoInputs = itemPercent(AMMO)
-    magazine = info.clipSize * (1 + ammoPercent / 100)
+    fromSpirit, spiritInputs = itemPercent(MAGAZINE_FROM_SPIRIT)
+    magazine = (info.clipSize + fromSpirit) * (1 + ammoPercent / 100)
+    formula = f"({info.clipSize} base + {fromSpirit:g} from spirit power)" if fromSpirit else f"{info.clipSize}"
+    if ammoPercent:
+        formula += f" x (1 + {ammoPercent:g}% ammo)"
+    elif not fromSpirit:
+        formula += " (from the gun)"
     put(
         "magazine",
         magazine,
-        f"{info.clipSize} x (1 + {ammoPercent:g}% ammo)" if ammoPercent else f"{info.clipSize} (from the gun)",
-        [gunNumber("clip_size", info.clipSize)] + ammoInputs,
-        bool(ammoPercent),
+        formula,
+        [gunNumber("clip_size", info.clipSize)] + spiritInputs + ammoInputs,
+        bool(fromSpirit or ammoPercent),
     )
 
     # Damage per magazine
@@ -198,7 +217,7 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
             Contribution(value=pellets, source="bullets per shot (above)"),
             Contribution(value=magazine, source="magazine (above)", label=stats["magazine"].label),
         ],
-        stats["bulletDamage"].label == "estimated" or bool(ammoPercent),
+        stats["bulletDamage"].label == "estimated" or stats["magazine"].label == "estimated",
     )
 
     # Reload time (reload bonuses not applied: see GUN_NOT_MODELLED)
