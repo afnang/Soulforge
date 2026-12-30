@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from soulforge.abilityStats import ABILITY_NOT_MODELLED, AbilitySheet, calculateAbilities
+from soulforge.buildFinder import LIMITS, findBestBuild
 from soulforge.gunStats import (
     BULLET_DAMAGE_FROM_LEVEL,
     BULLET_DAMAGE_FROM_SPIRIT,
@@ -276,4 +277,18 @@ def buildStatSheet(
         "others": others,
         "skipped": [s.model_dump() for s in sheet.skipped],
         "notModelled": sheet.notModelled + gun.notModelled + ABILITY_NOT_MODELLED,
+    }
+
+
+def buildBestBuild(gameData: GameData, heroName: str, level: int, budget: int) -> dict[str, Any]:
+    best = findBestBuild(gameData, heroName, level, budget)
+    return {
+        "hero": heroName,
+        "level": level,
+        "budget": budget,
+        "items": best.items,
+        "totalCost": best.totalCost,
+        "damagePerSecond": round(best.damagePerSecond.value, 4),
+        "label": best.damagePerSecond.label,
+        "limits": LIMITS,
     }

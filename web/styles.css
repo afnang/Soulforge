@@ -532,6 +532,44 @@ input[type="range"]::-moz-range-thumb {
 
 .emptyNote { margin: 8px 0 0; color: var(--colorTextFaint); font-size: 12px; }
 
+.finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--colorLineSoft);
+}
+
+.finder label { color: var(--colorTextMuted); font-size: 12px; }
+
+.finder input {
+  width: 100px;
+  padding: 6px 10px;
+  border: 1px solid var(--colorLineSoft);
+  border-radius: var(--radiusSmall);
+  background: var(--colorBgDeep);
+  font-size: 13px;
+}
+
+.finderButton {
+  padding: 6px 14px;
+  border: 1px solid var(--colorGoldDark);
+  border-radius: var(--radiusSmall);
+  background: var(--colorRaised);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.finderButton:hover { border-color: var(--colorGold); }
+.finderButton:disabled { opacity: 0.6; cursor: wait; }
+.finder p, .finder ul { flex-basis: 100%; margin: 0; }
+.finderResult { color: var(--colorWeapon); font-weight: 600; }
+.finderLimits { padding-left: 18px; }
+.finderLimits:empty { display: none; }
+
 /* tiers and item tiles */
 
 .tier + .tier { margin-top: 18px; }
