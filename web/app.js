@@ -194,7 +194,26 @@ function itemTile(item) {
   );
 }
 
+// Every item this one is built from, including what those are built from.
+function componentsOf(name) {
+  const item = state.catalog.items.find((i) => i.name === name);
+  return item.componentNames.flatMap((part) => [part, ...componentsOf(part)]);
+}
+
+// "Built from" line, with the price left to pay when you own some of the parts.
+function builtFromText(item) {
+  const parts = componentsOf(item.name);
+  const owned = state.catalog.items.filter((i) => parts.includes(i.name) && state.items.includes(i.name));
+  const text = `Built from: ${item.componentNames.join(", ")}`;
+  if (!owned.length || state.items.includes(item.name)) return text;
+  const left = item.cost - owned.reduce((sum, i) => sum + i.cost, 0);
+  return `${text}. You own ${owned.map((i) => i.name).join(", ")}, so it costs ${formatNumber(left)} more souls.`;
+}
+
+let inspectedItem = null; // the item in the inspector, redrawn when the build changes
+
 function inspect(item) {
+  inspectedItem = item;
   const always = item.bonuses.filter((b) => b.kind === "always");
   const sometimes = item.bonuses.filter((b) => b.kind !== "always");
   const bonusItem = (bonus, conditional) =>
@@ -217,11 +236,17 @@ function inspect(item) {
     always.length || sometimes.length
       ? el("ul", { class: "bonusList" }, always.map((b) => bonusItem(b, false)), sometimes.map((b) => bonusItem(b, true)))
       : el("p", { class: "hint", text: "No stat bonuses. This item's effect is an ability." }),
+    item.componentNames.length ? el("p", { class: "hint", text: builtFromText(item) }) : "",
   );
 }
 
 function toggleItem(name) {
-  state.items = state.items.includes(name) ? state.items.filter((n) => n !== name) : [...state.items, name];
+  if (state.items.includes(name)) {
+    state.items = state.items.filter((n) => n !== name);
+  } else {
+    const usedUp = componentsOf(name); // an upgrade is built out of these, so they leave the build
+    state.items = [...state.items.filter((n) => !usedUp.includes(n)), name];
+  }
   renderBuild();
   refreshStats();
 }
@@ -248,6 +273,7 @@ function renderBuild() {
   for (const tile of document.querySelectorAll(".itemTile")) {
     tile.setAttribute("aria-pressed", String(state.items.includes(tile.dataset.name)));
   }
+  if (inspectedItem) inspect(inspectedItem);
 }
 
 // ------------------------------------------------------------ stats panel

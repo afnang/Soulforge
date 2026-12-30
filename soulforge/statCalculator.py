@@ -49,7 +49,7 @@ NOT_MODELLED = [
     "hero scaling_stats (e.g. EClipSize scaling with ETechPower)",
     "percent bonuses that change another stat (e.g. MODIFIER_VALUE_HEALTH_MAX_PERCENT) are shown on their own line",
     "how resistances stack: their lines are plain sums",
-    "item upgrade paths: a component item's stats are only counted if you list that item",
+    "item upgrade paths: a link or command that lists both an upgrade and an item it is built from counts both",
 ]
 
 

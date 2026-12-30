@@ -98,7 +98,7 @@ def heroSummary(hero: Hero) -> dict[str, Any]:
     }
 
 
-def itemSummary(item: ShopItem) -> dict[str, Any]:
+def itemSummary(item: ShopItem, gameData: GameData) -> dict[str, Any]:
     bonuses = []
     for propName, prop in item.statBonuses().items():
         bonuses.append({
@@ -116,6 +116,7 @@ def itemSummary(item: ShopItem) -> dict[str, Any]:
         "image": item.shopImageWebp or item.shopImage or item.imageWebp or item.image,
         "isActive": item.isActiveItem,
         "bonuses": bonuses,
+        "componentNames": [i.name for i in gameData.shopItems.values() if i.className in (item.componentItems or [])],
     }
 
 
@@ -126,7 +127,7 @@ def buildCatalog(gameData: GameData) -> dict[str, Any]:
         "patchId": gameData.patchId,
         "clientVersion": gameData.clientVersion,
         "heroes": [heroSummary(h) for h in heroes],
-        "items": [itemSummary(i) for i in items],
+        "items": [itemSummary(i, gameData) for i in items],
     }
 
 
