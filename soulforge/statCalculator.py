@@ -26,7 +26,9 @@ The RULES we add (these make a total "estimated" until checked in-game):
 - Only "always" item bonuses are applied. Conditional and unclassified ones
   are listed in `skipped` so you can see what was left out. You can switch
   one on (by its id, "Item: Property") to count it, e.g. while an active
-  item is running. Bonuses that change the ENEMY can't be switched on.
+  item is running.
+- Bonuses that slow the ENEMY's fire rate never change your own stats. When
+  switched on they go in `enemySlows`, and the duel uses them (see gunStats).
 - Soul-spending bonuses: the data gives the amounts but not the stat. Weapon
   items raise weapon damage %, vitality items raise health by a % of base
   health, and spirit items raise spirit power (a flat amount).
@@ -132,7 +134,7 @@ class SkippedBonus(BaseModel):
 
     id: str  # "Item: Property", used to switch it on
     switchedOn: bool = False  # True: you chose to count it, so it IS in the stats
-    affectsEnemy: bool = False  # changes the other hero, so it can't be switched on here
+    affectsEnemy: bool = False  # changes the other hero, so it only counts in the duel
     item: str
     property: str
     modifier: str
@@ -151,6 +153,7 @@ class StatSheet(BaseModel):
     clientVersion: int | None
     stats: dict[str, StatLine]
     skipped: list[SkippedBonus]
+    enemySlows: list[Contribution]  # switched-on fire rate slows (%) on the other hero
     notModelled: list[str]
 
     def get(self, stat: str) -> float:
@@ -188,6 +191,7 @@ SKIP_REASONS: dict[BonusKind, str] = {
     "unclassified": "data doesn't say whether it is always on",
 }
 ENEMY_FLAG = "ConditionallyEnemyApplied"
+FIRE_RATE_SLOW = "MODIFIER_VALUE_FIRE_RATE_SLOW"
 
 
 def baseHealth(hero: Hero, level: int) -> float:
@@ -244,6 +248,7 @@ def calculateStats(
     # 3. Item bonuses: always-on ones, plus "sometimes" ones you switched on.
     wanted = set(switchedOn or [])
     skipped: list[SkippedBonus] = []
+    enemySlows: list[Contribution] = []
     for item in items:
         for propName, prop in item.statBonuses().items():
             modifier = prop.providedPropertyType or ""
@@ -254,8 +259,8 @@ def calculateStats(
                 affectsEnemy = ENEMY_FLAG in (prop.usageFlags or [])
                 isOn = bonusId in wanted
                 wanted.discard(bonusId)
-                if isOn and affectsEnemy:
-                    raise ValueError(f"{bonusId} changes the enemy, so it can't be switched on for you")
+                if isOn and affectsEnemy and modifier != FIRE_RATE_SLOW:
+                    raise ValueError(f"{bonusId} changes the enemy in a way Soulforge can't count yet")
                 skipped.append(
                     SkippedBonus(
                         id=bonusId,
@@ -272,6 +277,9 @@ def calculateStats(
                 if not isOn:
                     continue
                 source += " (switched on)"
+                if affectsEnemy:
+                    enemySlows.append(Contribution(value=value, source=source, modifier=modifier))
+                    continue
             add(STAT_LINKS.get(modifier, modifier), Contribution(value=value, source=source, modifier=modifier))
     if wanted:
         raise ValueError(f"{sorted(wanted)[0]} isn't a 'sometimes' bonus of an item in this build")
@@ -342,5 +350,6 @@ def calculateStats(
         clientVersion=gameData.clientVersion,
         stats={stat: StatLine(stat=stat, contributions=cs) for stat, cs in lines.items()},
         skipped=skipped,
+        enemySlows=enemySlows,
         notModelled=NOT_MODELLED,
     )

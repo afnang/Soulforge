@@ -89,5 +89,3 @@ def testSwitchingOnASometimesBonusCountsIt(gameData):
 def testBadSwitchesAreRefused(gameData):
     with pytest.raises(ValueError, match="isn't a 'sometimes' bonus"):
         calculateStats(gameData, "Haze", 1, [], ["Improved Spirit: BonusHealth"])  # item not in build
-    with pytest.raises(ValueError, match="changes the enemy"):
-        calculateStats(gameData, "Haze", 1, ["Suppressor"], ["Suppressor: FireRateSlow"])
