@@ -14,6 +14,7 @@ from soulforge.gunStats import (
     BULLET_DAMAGE_FROM_LEVEL,
     BULLET_DAMAGE_FROM_SPIRIT,
     MAGAZINE_FROM_SPIRIT,
+    SPECIAL_GUN_NOTES,
     GunSheet,
     GunStat,
     calculateGun,
@@ -67,9 +68,11 @@ HEADLINE_STATS = ["EMaxHealth", "ETechPower", "EMaxMoveSpeed"]
 # Gun stats, in the order the page shows them.
 GUN_NAMES: dict[str, tuple[str, str]] = {
     "damagePerSecond": ("Damage per second", ""),
+    "damagePerSecondFullSpeed": ("Damage per second at full speed", ""),
     "bulletDamage": ("Bullet damage", ""),
     "bulletsPerShot": ("Bullets per shot", ""),
     "shotsPerSecond": ("Shots per second", ""),
+    "shotsPerSecondFullSpeed": ("Shots per second at full speed", ""),
     "magazine": ("Magazine", ""),
     "damagePerMagazine": ("Damage per magazine", ""),
     "reloadTime": ("Reload time", " s"),
@@ -201,17 +204,21 @@ def _duel(
     theirSheet = calculateStats(gameData, *opponent)
     theirGun = calculateGun(gameData, theirSheet)
     them = theirSheet.hero
+    guns = (("Your", gun), (f"{them}'s", theirGun))
+    reachNotes = [
+        f"{who} bullets are listed as reaching about {reachMetres(g.weapon):.0f} m, so they may not hit at {distance} m."
+        for who, g in guns
+        if distance > reachMetres(g.weapon)
+    ]
+    spinNotes = [f"{who} gun: {SPECIAL_GUN_NOTES['spinsUp']}" for who, g in guns if g.weapon.spinsUp]
     return {
         "opponent": {"hero": them, "level": theirSheet.level, "items": theirSheet.items},
         "rows": [
             {**_gunRow(timeToKill(gun, theirSheet, distance, headshots), name=f"You kill {them}"), "key": "youKill"},
             {**_gunRow(timeToKill(theirGun, sheet, distance, headshots), name=f"{them} kills you"), "key": "theyKill"},
         ],
-        "notes": [
-            f"{who} bullets are listed as reaching about {reachMetres(g.weapon):.0f} m, so they may not hit at {distance} m."
-            for who, g in (("Your", gun), (f"{them}'s", theirGun))
-            if distance > reachMetres(g.weapon)
-        ],
+        "notes": reachNotes + spinNotes,
+        "mayNotReach": bool(reachNotes),
     }
 
 
