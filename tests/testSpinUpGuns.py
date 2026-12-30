@@ -38,11 +38,11 @@ def testOnlySpinUpGunsGetFullSpeedNumbers(gameData):
 
 
 def testBuildChangesFullSpeedToo(gameData):
-    # Rapid Rounds: +9% fire rate. Extended Magazine: +8% weapon damage.
+    # Rapid Rounds: +9% fire rate. Extended Magazine: +8% weapon damage, and 1,600 souls add 12%.
     gun = gunFor(gameData, "McGinnis", 1, ["Rapid Rounds", "Extended Magazine"])
     shots = 1 / 0.084 * 1.09
     assert gun.get("shotsPerSecondFullSpeed") == pytest.approx(shots)
-    assert gun.get("damagePerSecondFullSpeed") == pytest.approx(6.32 * 1.08 * shots)
+    assert gun.get("damagePerSecondFullSpeed") == pytest.approx(6.32 * 1.20 * shots)
     assert gun.stats["shotsPerSecondFullSpeed"].formula == "(1 / 0.084 s) x (1 + 9% fire rate)"
     assert gun.stats["shotsPerSecondFullSpeed"].label == "estimated"
     # Level-ups raise bullet damage, not speed.

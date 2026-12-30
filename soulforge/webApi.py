@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from soulforge.abilityStats import ABILITY_NOT_MODELLED, AbilitySheet, calculateAbilities
 from soulforge.gunStats import (
     BULLET_DAMAGE_FROM_LEVEL,
     BULLET_DAMAGE_FROM_SPIRIT,
@@ -175,7 +176,7 @@ def _emptyRow(key: str) -> dict[str, Any]:
 
 
 def _gunRow(stat: GunStat, name: str | None = None) -> dict[str, Any]:
-    defaultName, unit = GUN_NAMES[stat.key]
+    defaultName, unit = GUN_NAMES.get(stat.key, (stat.key, ""))
     return {
         "key": stat.key,
         "name": name or defaultName,
@@ -197,6 +198,17 @@ def _gunSection(gun: GunSheet) -> dict[str, Any]:
         if key in gun.stats and not (key == "bulletsPerShot" and gun.get(key) == 1)
     ]
     return {"name": gun.gunName, "rows": rows, "notes": gun.notes}
+
+
+def _abilitySection(ability: AbilitySheet) -> dict[str, Any]:
+    rows = []
+    for line in ability.lines:
+        rows.append({**_gunRow(line.base, line.name), "unit": line.unit})
+        if line.upgraded.value != line.base.value:
+            rows.append({**_gunRow(line.upgraded, f"{line.name}, fully upgraded"), "unit": line.unit})
+    if ability.cooldown:
+        rows.append({**_gunRow(ability.cooldown, "Cooldown, no upgrades"), "unit": " s"})
+    return {"name": ability.name, "rows": rows, "notes": ability.notes}
 
 
 def _duel(
@@ -259,8 +271,9 @@ def buildStatSheet(
         "headline": headline,
         "gun": _gunSection(gun),
         "duel": _duel(gameData, sheet, gun, opponent, distance, headshots) if opponent else None,
+        "abilities": [_abilitySection(a) for a in calculateAbilities(gameData, sheet)],
         "groups": groups,
         "others": others,
         "skipped": [s.model_dump() for s in sheet.skipped],
-        "notModelled": sheet.notModelled + gun.notModelled,
+        "notModelled": sheet.notModelled + gun.notModelled + ABILITY_NOT_MODELLED,
     }
