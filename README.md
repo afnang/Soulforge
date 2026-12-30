@@ -20,6 +20,9 @@ where every number came from**, so you never have to take it on trust.
 - See which item bonuses were left out because they only work some of the
   time (for example, "only against NPCs").
   Tick one to count it anyway, for example while an active item is running.
+- Type how many souls you have and let Soulforge find the build with the most gun
+  damage. It looks at gun damage only, not health or abilities, and with lots of
+  souls it can suggest more items than you can hold in the game.
 - See the bonus you get for spending souls in each shop category.
 - See how much damage each ability does, with and without its upgrades.
 - Add an upgraded item and the cheaper items it's built from are swapped out
