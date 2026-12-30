@@ -161,3 +161,13 @@ def testSwitchedOnBonusesReachThePageAndTheDuel(gameData):
 def testServerCountsSwitchedOnBonuses(serverUrl):
     _, _, body = getUrl(serverUrl + "/api/stats?hero=Haze&item=Improved%20Spirit&on=Improved%20Spirit:%20BonusHealth")
     assert json.loads(body)["headline"][0]["total"] == 770
+
+
+def testServerUsesDistanceAndHeadshots(serverUrl):
+    duel = serverUrl + "/api/stats?hero=Haze&vsHero=Drifter"
+    near = json.loads(getUrl(duel)[2])["duel"]
+    far = json.loads(getUrl(duel + "&distance=40&headshots=50")[2])["duel"]
+    assert "damage left at 40 m" in far["rows"][0]["formula"] and "50% headshots" in far["rows"][0]["formula"]
+    assert near["notes"] == []
+    assert len(far["notes"]) == 1 and far["notes"][0].startswith("Drifter's bullets")  # reach about 27 m
+    assert getUrl(duel + "&headshots=500")[0] == 400

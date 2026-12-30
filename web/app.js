@@ -10,6 +10,8 @@ const state = {
   items: [],
   on: [], // "sometimes" bonuses switched on, as "Item: Property"
   opponent: null, // { hero, level, items, on } for the duel, or null
+  distance: 0, // metres between the two in the duel
+  headshots: 0, // % of shots that hit the head in the duel
   slot: "weapon",
   requestId: 0,
 };
@@ -56,6 +58,8 @@ function readHash() {
     opponent: params.get("vsHero")
       ? { hero: params.get("vsHero"), level: Number(params.get("vsLevel")) || 1, items: params.getAll("vsItem"), on: params.getAll("vsOn") }
       : null,
+    distance: Number(params.get("distance")) || 0,
+    headshots: Number(params.get("headshots")) || 0,
   };
 }
 
@@ -74,6 +78,8 @@ function buildParams() {
     params.set("vsLevel", state.opponent.level);
     state.opponent.items.forEach((name) => params.append("vsItem", name));
     onFor(state.opponent.items, state.opponent.on).forEach((id) => params.append("vsOn", id));
+    if (state.distance) params.set("distance", state.distance);
+    if (state.headshots) params.set("headshots", state.headshots);
   }
   return params;
 }
@@ -344,6 +350,15 @@ function toggleOn(id) {
   refreshStats();
 }
 
+// Moves a duel slider ("distance" or "headshots"); the slider itself keeps the value in range.
+function setDuelSlider(name, value) {
+  const input = $(`${name}Input`);
+  input.value = value;
+  state[name] = Number(input.value);
+  input.style.setProperty("--fill", `${(state[name] / input.max) * 100}%`);
+  $(`${name}Value`).textContent = state[name] + (name === "distance" ? " m" : "%");
+}
+
 function renderDuel(duel) {
   const count = duel ? duel.opponent.items.length : 0;
   $("duelVs").textContent = duel ? `vs ${duel.opponent.hero} · level ${duel.opponent.level} · ${count} item${count === 1 ? "" : "s"}` : "";
@@ -351,12 +366,15 @@ function renderDuel(duel) {
   $("duelSet").textContent = duel ? "Replace with this build" : "Set this build as opponent";
   $("duelClear").hidden = !duel;
   $("duelRows").replaceChildren(...(duel ? duel.rows.map(statRow) : []));
+  $("duelNotes").replaceChildren(...(duel ? duel.notes.map((note) => el("p", { class: "hint gunNote", text: note })) : []));
+  $("duelSettings").hidden = !duel;
   $("duelVerdict").hidden = !duel;
   if (!duel) return;
   const [mine, theirs] = duel.rows.map((row) => row.total);
   const gap = formatNumber(Math.abs(theirs - mine));
   $("duelVerdict").textContent =
     mine === theirs ? "Dead even." : mine < theirs ? `Your gun wins by ${gap} s.` : `${duel.opponent.hero}'s gun wins by ${gap} s.`;
+  if (duel.notes.length) $("duelVerdict").textContent += " Only if every bullet reaches, see below.";
 }
 
 const openRows = new Set(); // remember which traces are open between updates
@@ -425,6 +443,12 @@ async function start() {
     state.opponent = { hero: state.hero.name, level: state.level, items: [...state.items], on: onFor(state.items, state.on) };
     refreshStats();
   });
+  for (const name of ["distance", "headshots"]) {
+    $(`${name}Input`).addEventListener("input", (event) => {
+      setDuelSlider(name, event.target.value);
+      refreshStatsSoon();
+    });
+  }
   $("duelClear").addEventListener("click", () => {
     state.opponent = null;
     refreshStats();
@@ -456,6 +480,8 @@ function applyHash() {
   const byName = new Map(state.catalog.items.map((item) => [item.name, item]));
   state.items = saved.items.filter((name) => byName.has(name));
   state.on = saved.on;
+  setDuelSlider("distance", saved.distance);
+  setDuelSlider("headshots", saved.headshots);
   const vs = saved.opponent;
   state.opponent = vs && state.catalog.heroes.some((h) => h.name === vs.hero) ? { ...vs, items: vs.items.filter((name) => byName.has(name)) } : null;
   renderBuild();

@@ -6,9 +6,9 @@ You pick a hero, a level, and some items. Soulforge tells you the hero's
 stats (health, spirit power, speed and so on), and **shows you exactly
 where every number came from**, so you never have to take it on trust.
 
-> **Where it's at:** early days. Right now it can look up heroes and items
-> and add up their stats. Fights, damage numbers and "best build" suggestions
-> are planned but not built yet.
+> **Where it's at:** early days. It adds up a build's stats, works out gun
+> damage, and races two guns against each other. Abilities and "best build"
+> suggestions are planned but not built yet.
 
 ---
 
@@ -21,7 +21,8 @@ where every number came from**, so you never have to take it on trust.
   time (for example, "only against NPCs").
   Tick one to count it anyway, for example while an active item is running.
 - See your gun's damage per second, and race two builds in a duel: how many
-  seconds each gun takes to kill the other.
+  seconds each gun takes to kill the other. Set how far apart they stand and
+  how many shots hit the head.
 
 ---
 

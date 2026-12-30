@@ -6,7 +6,7 @@ between shots, magazine 25, reload 2.35 s, +0.143 bullet damage per level-up.
 
 import pytest
 
-from soulforge.gunStats import calculateGun, timeToKill
+from soulforge.gunStats import calculateGun, damageAtDistance, timeToKill
 from soulforge.statCalculator import calculateStats
 
 
@@ -102,3 +102,39 @@ def testOneShotKillTakesNoTime(gameData):
     sheet = calculateStats(gameData, "Abrams")
     tiny = sheet.model_copy(update={"stats": {}})  # no health, no resist
     assert timeToKill(haze, tiny).value == 0
+
+
+def testDamageDropsWithDistance(gameData):
+    # Haze: full damage up to 787 units (20 m), 10% left from 1811 units (46 m).
+    haze = gameData.heroGun(gameData.hero("Haze")).weaponInfo
+    assert damageAtDistance(haze, 0) == damageAtDistance(haze, 787 / 39.37) == 1
+    assert damageAtDistance(haze, 1299 / 39.37) == pytest.approx(0.55)  # halfway
+    assert damageAtDistance(haze, 1811 / 39.37) == pytest.approx(0.1)
+    assert damageAtDistance(haze, 500) == pytest.approx(0.1)
+
+
+def testEveryGunsDropOffIsAStraightLine(gameData):
+    # Our straight line is only right for a curve setting of 0.5. If this fails, revisit damageAtDistance.
+    for hero in gameData.heroes.values():
+        assert gameData.heroGun(hero).weaponInfo.damageFalloffBias == 0.5, hero.name
+
+
+def testDistanceAndHeadshotsChangeTheKill(gameData):
+    haze, abrams = gunFor(gameData, "Haze"), calculateStats(gameData, "Abrams")
+    far = timeToKill(haze, abrams, distance=100)  # 10% of 5.26 -> 760 / 0.526 = 1445 shots
+    assert far.formula.startswith("1445 shots of 0.526 damage (0% bullet resist, 10% damage left at 100 m)")
+    heads = timeToKill(haze, abrams, headshots=100)  # 5.26 x 1.65 = 8.679 -> 88 shots
+    assert heads.formula.startswith("88 shots of 8.679 damage (0% bullet resist, 100% headshots at x1.65)")
+
+
+def testHeadshotsNeverHurtLessThanBodyShots(gameData):
+    # Seven takes only 0.45 of the extra headshot damage: 1 + 0.65 x 0.45 = 1.2925.
+    haze, seven = gunFor(gameData, "Haze"), calculateStats(gameData, "Seven")
+    assert "x1.292" in timeToKill(haze, seven, headshots=50).formula
+    assert timeToKill(haze, seven, headshots=50).value < timeToKill(haze, seven).value
+
+
+@pytest.mark.parametrize("bad", [{"distance": -1}, {"headshots": 101}, {"headshots": float("nan")}])
+def testImpossibleDuelSettingsAreRefused(gameData, bad):
+    with pytest.raises(ValueError, match="must be between"):
+        timeToKill(gunFor(gameData, "Haze"), calculateStats(gameData, "Abrams"), **bad)

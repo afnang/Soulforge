@@ -19,10 +19,16 @@ Our rules (assumptions until checked in-game):
 - Magazine = magazine size x (1 + ammo % / 100), not rounded (rounding unknown).
 - Guns that reload one bullet at a time (reload_single_bullets): a full reload
   = initial delay + whole bullets in the magazine x reload_duration (per bullet).
-- Time to kill (one gun against one build, every bullet hitting the body):
-  damage per shot is cut by the target's bullet resist %, the first shot is
-  fired at 0 s, and each reload takes the listed reload time. Only whole
-  magazines count. Healing, headshots and distance are ignored.
+- Time to kill (one gun against one build, every bullet hitting): damage per
+  shot is cut by the target's bullet resist %, the first shot is fired at
+  0 s, and each reload takes the listed reload time. Only whole magazines
+  count. Healing is ignored.
+- Distance: 39.37 game units = 1 m (the listed ranges are whole metres that
+  way). Damage falls in a straight line between the gun's two drop-off ranges.
+- Headshots: a headshot does crit_bonus_start x the damage. The target's
+  crit_damage_received_scale shrinks only the extra part, or a headshot on
+  Seven (0.45) would hurt less than a body shot. A headshot % is averaged
+  over every shot, so there is no luck involved.
 """
 
 from __future__ import annotations
@@ -39,11 +45,14 @@ WEAPON_DAMAGE = "MODIFIER_VALUE_WEAPON_DAMAGE_INCREASE"
 FIRE_RATE = "MODIFIER_VALUE_FIRE_RATE"
 AMMO = "MODIFIER_VALUE_AMMO_CLIP_SIZE_PERCENT"
 BULLET_RESIST = "MODIFIER_VALUE_BULLET_ARMOR_DAMAGE_RESIST"
+UNITS_PER_METRE = 39.37
 
 GUN_NOT_MODELLED = [
     "DPS including reloads: the data source adds an extra 0.25 s to every reload, which the game data doesn't explain",
     "reload speed bonuses (MODIFIER_VALUE_RELOAD_SPEED): the data doesn't say how they change reload time",
-    "headshots and damage falloff over distance",
+    "distance and headshots only count in the duel, not in damage per second",
+    "attack range bonuses (e.g. Long Range): the data doesn't say if they also move the damage drop-off",
+    "special headshot effects from items (e.g. Headshot Booster)",
 ]
 
 SPECIAL_GUN_NOTES = {
@@ -67,6 +76,7 @@ class GunSheet(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     gunName: str
+    weapon: WeaponInfo
     stats: dict[str, GunStat]
     notes: list[str]
     notModelled: list[str]
@@ -216,11 +226,35 @@ def calculateGun(gameData: GameData, sheet: StatSheet) -> GunSheet:
         )
 
     notes = [note for flag, note in SPECIAL_GUN_NOTES.items() if getattr(info, flag)]
-    return GunSheet(gunName=gun.name, stats=stats, notes=notes, notModelled=GUN_NOT_MODELLED)
+    return GunSheet(gunName=gun.name, weapon=info, stats=stats, notes=notes, notModelled=GUN_NOT_MODELLED)
 
 
-def timeToKill(attacker: GunSheet, defender: StatSheet) -> GunStat:
-    """Seconds for the attacker's gun to take the defender from full health to 0."""
+def damageAtDistance(weapon: WeaponInfo, metres: float) -> float:
+    """The share of damage left at this distance (1 = all of it)."""
+    units = metres * UNITS_PER_METRE
+    start, end = weapon.damageFalloffStartRange, weapon.damageFalloffEndRange
+    if units <= start:
+        return weapon.damageFalloffStartScale
+    if units >= end:
+        return weapon.damageFalloffEndScale
+    # shortcut: straight line, right only while damage_falloff_bias is 0.5 (it is for every hero's gun)
+    lost = weapon.damageFalloffStartScale - weapon.damageFalloffEndScale
+    return weapon.damageFalloffStartScale - lost * (units - start) / (end - start)
+
+
+def reachMetres(weapon: WeaponInfo) -> float:
+    """How far a bullet goes: its listed range, or less if it runs out of flight time first."""
+    return min(weapon.range, weapon.bulletSpeed * weapon.bulletLifetime) / UNITS_PER_METRE
+
+
+def timeToKill(attacker: GunSheet, defender: StatSheet, distance: float = 0, headshots: float = 0) -> GunStat:
+    """Seconds for the attacker's gun to take the defender from full health to 0.
+
+    `distance` is in metres, `headshots` is the % of shots that hit the head."""
+    if not 0 <= distance <= 1000:
+        raise ValueError("distance must be between 0 and 1000 metres")
+    if not 0 <= headshots <= 100:
+        raise ValueError("headshots must be between 0 and 100%")
     health = defender.get("EMaxHealth")
     resist = defender.get(BULLET_RESIST)
     if resist >= 100:
@@ -229,7 +263,10 @@ def timeToKill(attacker: GunSheet, defender: StatSheet) -> GunStat:
     pellets = attacker.get("bulletsPerShot")
     rate = attacker.get("shotsPerSecond")
     reload = attacker.get("reloadTime")
-    perShot = bullet.value * pellets * (1 - resist / 100)
+    weapon = attacker.weapon
+    left = damageAtDistance(weapon, distance)
+    extra = (weapon.critBonusStart - 1) * defender.get("ECritDamageReceivedScale")
+    perShot = bullet.value * pellets * (1 - resist / 100) * left * (1 + extra * headshots / 100)
     shots = max(1, math.ceil(health / perShot))  # a kill always takes at least one shot
     magazine = max(1, math.floor(attacker.get("magazine")))
     reloads = math.ceil(shots / magazine) - 1
@@ -243,12 +280,28 @@ def timeToKill(attacker: GunSheet, defender: StatSheet) -> GunStat:
             label=line.label if line else "extracted",
         )
 
+    cuts = [f"{resist:g}% bullet resist"]
+    extraInputs = []
+    if distance:
+        cuts.append(f"{left:.0%} damage left at {distance:g} m")
+        extraInputs += [
+            Contribution(value=weapon.damageFalloffStartRange, source=f"{attacker.gunName} drop-off starts (39.37 = 1 m)"),
+            Contribution(value=weapon.damageFalloffEndRange, source=f"{attacker.gunName} drop-off ends (39.37 = 1 m)"),
+            Contribution(value=weapon.damageFalloffEndScale, source=f"{attacker.gunName} damage left after drop-off"),
+        ]
+    if headshots:
+        cuts.append(f"{headshots:g}% headshots at x{1 + extra:.4g}")
+        extraInputs += [
+            Contribution(value=weapon.critBonusStart, source=f"{attacker.gunName} headshot damage"),
+            fromLine("ECritDamageReceivedScale", "headshot damage taken"),
+        ]
+
     return GunStat(
         key="timeToKill",
         value=seconds,
         label="estimated",
         formula=(
-            f"{shots} shots of {perShot:.4g} damage ({resist:g}% bullet resist) for {health:g} health: "
+            f"{shots} shots of {perShot:.4g} damage ({', '.join(cuts)}) for {health:g} health: "
             f"({shots} - 1) / {rate:.4g} shots per second + {reloads} reloads x {reload:g} s"
         ),
         inputs=[
@@ -259,5 +312,6 @@ def timeToKill(attacker: GunSheet, defender: StatSheet) -> GunStat:
             Contribution(value=reload, source=f"{attacker.gunName} reload time"),
             fromLine("EMaxHealth", "max health"),
             fromLine(BULLET_RESIST, "bullet resist %"),
+            *extraInputs,
         ],
     )
